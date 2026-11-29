@@ -8,3 +8,7 @@ openpyxl
 psutil
 pytest
 httpx
+pymupdf
+pdfplumber
+pytesseract
+Pillow

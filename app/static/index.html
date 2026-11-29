@@ -28,6 +28,18 @@
   .UYGUN{background:#dcf5dc}.HATA{background:#fad7d7}.MANUEL{background:#fff3cd}
   .kilit{font-size:12px;color:#555}
   .bb-satir{display:flex;gap:6px;margin-bottom:4px}
+  .sekmeler{display:flex;flex-wrap:wrap;gap:4px;border-bottom:2px solid #1f3a5f;margin-bottom:10px}
+  .sekme{background:#e8ecf2;color:#1f3a5f;border:1px solid #b8c0cc;border-bottom:0;border-radius:6px 6px 0 0;margin:0;padding:9px 16px;font-weight:bold}
+  .sekme.aktif{background:#1f3a5f;color:#fff;border-color:#1f3a5f}
+  .sekme .rozet{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:9px;background:#c81414;color:#fff;font-size:11px}
+  .sekme-panel{display:none}.sekme-panel.aktif{display:block}
+  .ocr-etiket{font-size:11.5px;color:#7a5a00;background:#fff3cd;border:1px solid #e0c060;border-radius:4px;padding:1px 5px;font-weight:bold}
+  .ocr-etiket[data-tur="belirsiz"]{color:#8a1010;background:#fde2e2;border-color:#e09a9a}
+  .ocr-etiket[data-tur="elle"]{color:#11701c;background:#e3f6e3;border-color:#8fcf8f}
+  input.ocr-dolu,select.ocr-dolu{background:#fffbe6;border-color:#e0a800}
+  #okuAktarBtn{background:#28a745;font-size:15px;padding:10px 18px}
+  .form-onay-uyari{background:#ff8c00;color:#1d2330;border:2px solid #b35c00;padding:10px 14px;border-radius:6px;font-size:14px;margin-bottom:8px}
+  .dxf-uyari{background:#fff3cd;border:1px solid #e0a800;color:#7a5a00;padding:8px 12px;border-radius:6px;font-size:13px;margin-top:8px;font-weight:bold}
 </style>
 </head>
 <body>
@@ -44,19 +56,19 @@
     <h2>1) İmar Durumu Formu</h2>
     <div class="grid">
       <label>Ada / Parsel (isteğe bağlı)<input id="ada_parsel" maxlength="60"></label>
-      <label>Parsel alanı (m²) *<input id="parsel_alani_m2" type="number" step="0.01"></label>
-      <label>Yol genişliği (m) *<input id="yol_genisligi_m" type="number" step="0.01"></label>
-      <label>Nizam *<select id="nizam"><option value="ayrik">Ayrık</option><option value="bitisik">Bitişik</option><option value="blok_basi">Blok başı</option></select></label>
-      <label>Kullanım *<select id="kullanim"><option value="konut">Konut</option><option value="ticaret">Ticaret</option><option value="karma">Karma</option></select></label>
+      <label>Parsel alanı (m²)<input id="parsel_alani_m2" type="number" step="0.01" min="0"></label>
+      <label>Yol genişliği (m)<input id="yol_genisligi_m" type="number" step="0.01" min="0"></label>
+      <label>Nizam *<select id="nizam" required><option value="ayrik">Ayrık</option><option value="bitisik">Bitişik</option><option value="blok_basi">Blok başı</option></select></label>
+      <label>Kullanım *<select id="kullanim" required><option value="konut">Konut</option><option value="ticaret">Ticaret</option><option value="karma">Karma</option></select></label>
       <label>Emsal (KAKS)<input id="emsal" type="number" step="0.01"></label>
       <label>TAKS (0–1)<input id="taks" type="number" step="0.01"></label>
       <label>Ön bahçe (m)<input id="on_bahce_m" type="number" step="0.01"></label>
       <label>Yan bahçe (m)<input id="yan_bahce_m" type="number" step="0.01"></label>
       <label>Arka bahçe (m)<input id="arka_bahce_m" type="number" step="0.01"></label>
       <label>Plan kat adedi<input id="plan_kat_adedi" type="number" step="1"></label>
-      <label>Proje kat adedi (bodrum hariç) *<input id="proje_kat_adedi" type="number" step="1"></label>
+      <label>Proje kat adedi (bodrum hariç)<input id="proje_kat_adedi" type="number" step="1" min="1"></label>
       <label>Bina yüksekliği (m)<input id="bina_yuksekligi_m" type="number" step="0.01"></label>
-      <label>Başvuru tarihi *<input id="basvuru_tarihi" type="date"></label>
+      <label>Başvuru tarihi<input id="basvuru_tarihi" type="date"></label>
       <label>İnşaat başladı mı?<select id="insaat_basladi"><option value="false">Hayır</option><option value="true">Evet</option></select></label>
       <label>Toplam emsal alanı (m², beyan)<input id="toplam_emsal_alani_m2" type="number" step="0.01"></label>
       <label>Zemin kat yüksekliği (m)<input id="zemin_kat_yuksekligi_m" type="number" step="0.01"></label>
@@ -72,17 +84,32 @@
     <p class="kilit">Bağımsız bölümler (DXF'te bağımsız bölüm katmanı yoksa kullanılır):</p>
     <div id="bbListe"></div>
     <button class="ikincil" type="button" onclick="bbEkle()">+ Bağımsız bölüm</button>
-    <p><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="form_onay"> Form verilerini imar durumu belgesiyle karşılaştırdım ve onaylıyorum.</label></p>
+    <p class="kilit">Yalnızca <b>Nizam</b> ve <b>Kullanım</b> zorunludur. Boş bırakılan alanlara bağlı kurallar MANUEL KONTROL olur (başvuru tarihi boşsa yürürlük belirlenemediği için tüm kurallar MANUEL KONTROL olur).</p>
+    <p><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="form_onay"> Form verilerini imar durumu belgesiyle karşılaştırdım ve onaylıyorum. <span class="kilit">(İsteğe bağlı; işaretlenmezse denetim yine yapılır, raporun başına "Form onayı verilmedi" uyarısı eklenir.)</span></label></p>
     <button onclick="formKaydet()">Formu Kaydet</button>
     <div id="d1" class="durum"></div>
   </section>
 
+  <section id="sBelge">
+    <h2>Belgeler (İmar Durumu Belgesi · Plankote · Tapu Bilgileri · LİHKAP)</h2>
+    <p class="kilit">Önce formu kaydedin (İş No oluşur). Her sekmeye PDF, JPG, JPEG, PNG, WEBP, TIFF biçiminde birden fazla dosya yükleyebilirsiniz. Belgeler <b>yalnızca bu bilgisayarda</b> (data/belgeler/İş No/) saklanır, dışarı gönderilmez. Denetimde referans olarak kullanılır; DXF ile bariz uyuşmazlıkta ilgili kural MANUEL KONTROL'e düşer. Yüklenen belgeler <b>otomatik okunur</b>: metin katmanlı PDF'lerde doğrudan metin, taranmış PDF ve görsellerde yerel OCR (Tesseract, Türkçe+İngilizce) kullanılır. <b>"Oku ve Forma Aktar"</b> ile okunan değerler İmar Durumu Formu'na dolar; "OCR ile bulundu, kontrol edin" etiketli değerleri belgeyle karşılaştırıp gerekirse düzeltin, sonra <b>Formu Kaydet</b>'e basın. Emin olunamayan değerler boş bırakılır. Form kaydetmeden de belge yükleyebilirsiniz.</p>
+    <div class="sekmeler" id="belgeSekmeler"></div>
+    <div id="belgePaneller"></div>
+    <div id="dBelge" class="durum"></div>
+    <div id="okuAktarKutu" style="display:none;margin-top:10px;border-top:1px dashed #b8c0cc;padding-top:6px">
+      <button type="button" id="okuAktarBtn" onclick="okuVeAktar(true, true)">Oku ve Forma Aktar</button>
+      <span class="kilit">Yüklü tüm belgeler yerel olarak (yeniden) okunur ve değerler İmar Durumu Formu'na aktarılır. Değerleri kontrol edip düzeltebilirsiniz.</span>
+      <div id="dOku" class="durum"></div>
+    </div>
+  </section>
+
   <section id="s2">
     <h2>2) DXF Yükle ve İncele</h2>
-    <p class="kilit">DWG desteklenmez. 5 MB üzeri dosyalarda sadeleştirilmiş DXF önerilir.</p>
+    <p class="kilit">DWG desteklenmez. 20 MB üzeri dosyalarda uyarı verilir (yükleme engellenmez); 50 MB üzeri dosyalar reddedilir. Büyük dosyalarda sadeleştirilmiş DXF önerilir.</p>
     <input type="file" id="dxf" accept=".dxf">
     <button onclick="dxfYukle()">DXF'i İncele</button>
     <div id="d2" class="durum"></div>
+    <div id="d2uyari" class="dxf-uyari" style="display:none"></div>
     <div id="birimKutu" style="display:none">
       <label>Çizim birimi teyidi *<select id="birim"><option value="">Seçiniz</option><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></label>
       <button onclick="birimTeyit()">Birimi Teyit Et</button>
@@ -101,7 +128,7 @@
   </section>
 
   <section id="s4">
-    <h2>4) Onay ve Denetim</h2>
+    <h2>4) Denetim</h2>
     <button onclick="denetle()">Denetle</button>
     <div id="d4" class="durum"></div>
   </section>
@@ -145,18 +172,24 @@ async function formKaydet(){
     basvuru_tarihi: $('basvuru_tarihi').value || null, insaat_basladi: $('insaat_basladi').value === 'true',
     asma_kat_var: $('asma_kat_var').value === 'true', kademe_var: $('kademe_var').value === 'true',
     kapici_dairesi: $('kapici_dairesi').value, form_onay: $('form_onay').checked, bagimsiz_bolumler: []};
-  SAYI.forEach(k => { const x = $(k).value; v[k] = x === '' ? null : parseFloat(x); });
-  TAM.forEach(k => { const x = $(k).value; v[k] = x === '' ? null : parseInt(x); });
+  const sayiOku = (k, tam) => { const x = String($(k).value ?? '').trim().replace(',', '.'); if (x === '') return null; const n = tam ? parseInt(x, 10) : parseFloat(x); return Number.isFinite(n) ? n : null; };
+  SAYI.forEach(k => { v[k] = sayiOku(k, false); });
+  TAM.forEach(k => { v[k] = sayiOku(k, true); });
+  if (!v.nizam || !v.kullanim) return yaz('d1', 'Nizam ve Kullanım seçilmelidir (diğer alanlar boş bırakılabilir).', true);
   document.querySelectorAll('.bb-satir').forEach(r => { const a = r.querySelector('.bb-alan').value; if (a) v.bagimsiz_bolumler.push({tur: r.querySelector('.bb-tur').value, alan_m2: parseFloat(a)}); });
   try {
     const j = await api('/imar-durumu', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(v)});
-    JOB = j.job_id;
-    yaz('d1', `Kaydedildi. İş No: ${JOB}\nForm onayı: ${j.form_onay ? 'VAR' : 'YOK (denetim kilitli)'}` + (j.yururluk_tum_manuel ? `\n${j.yururluk_notu}` : ''), !j.form_onay);
-  } catch(e) { yaz('d1', 'Hata: ' + e.message, true); }
+    JOB = j.job_id; belgeListele();
+    const bos = ['parsel_alani_m2','yol_genisligi_m','proje_kat_adedi','basvuru_tarihi'].filter(k => v[k] === null);
+    yaz('d1', `Kaydedildi. İş No: ${JOB}\nForm onayı: ${j.form_onay ? 'VAR' : 'YOK – denetim yapılabilir; raporun başına "Form onayı verilmedi" uyarısı eklenir'}` + (bos.length ? `\nBoş alanlar (bağlı kurallar MANUEL KONTROL olur): ${bos.join(', ')}` : '') + (j.yururluk_tum_manuel ? `\n${j.yururluk_notu}` : ''), false);
+    return true;
+  } catch(e) { yaz('d1', 'Hata: ' + e.message, true); return false; }
 }
 async function dxfYukle(){
   if (!JOB) return yaz('d2', 'Önce formu kaydedin.', true);
   const f = $('dxf').files[0]; if (!f) return yaz('d2', 'DXF dosyası seçin.', true);
+  $('d2uyari').style.display = 'none';
+  if (f.size > DXF_MAX_MB * 1048576) return yaz('d2', `DXF ${(f.size/1048576).toFixed(1)} MB: ${DXF_MAX_MB} MB üst sınırını aşıyor, yüklenmedi. Sadeleştirilmiş DXF yükleyin.`, true);
   const fd = new FormData(); fd.append('job_id', JOB); fd.append('dosya', f);
   yaz('d2', 'İnceleniyor...', false); $('okunamayan').innerHTML = ''; $('birimKutu').style.display = 'none';
   try {
@@ -165,6 +198,7 @@ async function dxfYukle(){
     let m = `DXF ${j.dxf_surumu}, ${j.boyut_mb} MB, ${KATMANLAR.length} katman.\n$INSUNITS=${j.birim.insunits} (${j.birim.tespit_edilen_birim || 'belirsiz'})`;
     if (j.birim_teyidi_gerekli) { m += `\nBİRİM TEYİDİ GEREKLİ: ${j.birim.neden}`; $('birimKutu').style.display = 'block'; }
     j.uyarilar.concat(j.notlar).forEach(u => m += '\nUyarı: ' + u);
+    if (j.uyarilar && j.uyarilar.length) { $('d2uyari').textContent = j.uyarilar.join(' '); $('d2uyari').style.display = 'block'; }
     yaz('d2', m, j.birim_teyidi_gerekli);
     if (j.okunamayan_sayisi) {
       $('okunamayan').innerHTML = `<p class="hata">Okunamayan/desteklenmeyen ${j.okunamayan_sayisi} öğe (MANUEL raporlanır):</p><table><tr><th>Tip</th><th>Handle</th><th>Katman</th><th>Neden</th></tr>` +
@@ -197,18 +231,25 @@ async function denetle(){
   yaz('d4', 'Denetleniyor...', false);
   try {
     const j = await api('/denetle', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({job_id: JOB})});
-    yaz('d4', `Denetim tamamlandı. Kapsam oranı: %${j.kapsam_orani}`, false);
+    yaz('d4', `Denetim tamamlandı. Kapsam oranı: %${j.kapsam_orani}` + (j.form_onay_uyarisi ? '\nUyarı: Form onayı verilmedi.' : ''), false);
     raporCiz(j);
   } catch(e) { yaz('d4', e.message, true); }
 }
 function raporCiz(j){
   const cls = s => s === 'MANUEL KONTROL' ? 'MANUEL' : s;
-  let h = `<div class="uyari">BU BİR ÖN KONTROL RAPORUDUR. RESMÎ ONAY YERİNE GEÇMEZ.</div>`;
+  let h = j.form_onay_uyarisi ? `<div class="form-onay-uyari"><b>⚠ Form onayı verilmedi</b><br>${esc(j.form_onay_uyarisi)}</div>` : '';
+  h += `<div class="uyari">BU BİR ÖN KONTROL RAPORUDUR. RESMÎ ONAY YERİNE GEÇMEZ.</div>`;
   h += `<p><b>Kapsam oranı:</b> %${j.kapsam_orani} · UYGUN ${j.ozet['UYGUN']} · HATA ${j.ozet['HATA']} · MANUEL KONTROL ${j.ozet['MANUEL KONTROL']}<br><b>Kurallar:</b> ${esc(j.kurallar_dosya)} (${j.kurallar_onayli ? 'kullanıcı onaylı' : 'TASLAK – onay bekliyor'}) · SHA-256 ${esc(j.kurallar_sha256)}</p>`;
   if (j.belirsiz.length) h += `<p class="hata"><b>Okunamayan / belirsiz öğeler:</b></p><ul>` + j.belirsiz.slice(0, 50).map(b => `<li>${esc(b)}</li>`).join('') + '</ul>';
+  if (j.belgeler && j.belgeler.toplam) {
+    const b = j.belgeler;
+    h += `<p><b>Referans belgeler:</b> ${b.toplam} dosya (` + BELGE_TIPLERI.map(([k, ad]) => `${ad}: ${b.tipler[k] || 0}`).join(' · ') + `). ${esc(b.not)}</p>`;
+    if (b.uyusmazliklar.length) h += `<p class="hata"><b>Belge ile DXF uyuşmuyor (${esc(b.etkilenen_kurallar.join(', '))} → MANUEL KONTROL):</b></p><ul>` +
+      b.uyusmazliklar.map(u => `<li>${esc(u.ad)}: belge (${esc(u.tip_adi)}, ${esc(u.dosya)}) ${esc(u.deger)} / ${esc(u.karsilastirilan_ad)} ${esc(u.karsilastirilan)}</li>`).join('') + '</ul>';
+  } else if (j.belgeler && j.belgeler.hata) { h += `<p class="hata">${esc(j.belgeler.hata)}</p>`; }
   h += '<table><tr><th>Kural</th><th>Ölçülen</th><th>Sınır</th><th>Sonuç</th><th>Katman / Handle</th><th>Not</th></tr>' +
     j.sonuclar.map(s => `<tr><td>${s.kural} ${esc(s.ad)}<br><small>${esc(s.kaynak)}</small></td><td>${esc(s.olculen)}</td><td>${esc(s.sinir)}</td><td class="${cls(s.sonuc)}"><b>${s.sonuc}</b></td><td>${esc(s.katman)}<br><small>${esc(s.handle)}</small></td><td>${esc(s.not)}</td></tr>`).join('') + '</table>';
-  h += `<p><a href="/rapor/${j.job_id}/pdf" target="_blank"><button>PDF İndir</button></a> <a href="/rapor/${j.job_id}/excel"><button>Excel İndir</button></a></p>`;
+  h += `<p><a href="/rapor/${j.job_id}/pdf" target="_blank"><button>PDF İndir</button></a> <a href="/rapor/${j.job_id}/excel"><button>Excel İndir</button></a> <a href="/rapor/${j.job_id}/dxf"><button style="background:#28a745;color:white">DXF İndir (Görsel)</button></a></p>`;
   $('rapor').innerHTML = h;
 }
 async function kurallariYukle(){
@@ -230,6 +271,98 @@ async function kuralOnayla(){
 async function onayGeriAl(){
   try { const j = await api('/kurallar/onay-geri-al', {method:'POST'}); yaz('d6', j.durum, false); kurallariYukle(); } catch(e) { yaz('d6', 'Hata: ' + e.message, true); }
 }
+// ---------------------------------------------------------------- belge sekmeleri
+const DXF_MAX_MB = 50;
+const BELGE_TIPLERI = [['imar_durumu','İmar Durumu Belgesi'],['plankote','Plankote'],['tapu','Tapu Bilgileri'],['lihkap','LİHKAP']];
+const BELGE_ALANLAR = [['parsel_alani_m2','Parsel alanı (m²)'],['emsal','Emsal (KAKS)'],['taks','TAKS'],['kat_adedi','Kat adedi'],['on_bahce_m','Ön bahçe (m)'],['yan_bahce_m','Yan bahçe (m)'],['arka_bahce_m','Arka bahçe (m)'],['yol_genisligi_m','Yol genişliği (m)']];
+function belgeSekmeCiz(){
+  $('belgeSekmeler').innerHTML = BELGE_TIPLERI.map(([k, ad], i) => `<button type="button" class="sekme${i ? '' : ' aktif'}" id="sekme_${k}" onclick="sekmeSec('${k}')">${ad}<span class="rozet" id="rozet_${k}" style="display:none">0</span></button>`).join('');
+  $('belgePaneller').innerHTML = BELGE_TIPLERI.map(([k, ad], i) => `<div class="sekme-panel${i ? '' : ' aktif'}" id="panel_${k}">
+    <h3 style="margin:4px 0 8px;font-size:15px">${ad}</h3>
+    <input type="file" id="belge_${k}" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,application/pdf,image/jpeg,image/png,image/webp,image/tiff">
+    <p class="kilit">İsteğe bağlı referans değerler (belgede yazan değerler; boş bırakılabilir):</p>
+    <div class="grid">${BELGE_ALANLAR.map(([a, l]) => `<label>${l}<input data-belge="${k}" data-alan="${a}" type="text" inputmode="decimal"></label>`).join('')}</div>
+    <button type="button" onclick="belgeYukle('${k}')">${ad} Yükle</button>
+    <div id="liste_${k}" style="margin-top:8px"></div></div>`).join('');
+}
+function sekmeSec(k){
+  BELGE_TIPLERI.forEach(([t]) => { $('sekme_' + t).classList.toggle('aktif', t === k); $('panel_' + t).classList.toggle('aktif', t === k); });
+}
+async function belgeYukle(tip){
+  const fs = [...$('belge_' + tip).files]; if (!fs.length) return yaz('dBelge', 'En az bir dosya seçin.', true);
+  if (!JOB) {
+    try { JOB = (await api('/is/yeni', {method:'POST'})).job_id; yaz('d1', `İş No oluşturuldu: ${JOB}\nBelgelerden okunan değerleri kontrol edip "Formu Kaydet"e basın.`, false); }
+    catch(e) { return yaz('dBelge', 'İş No oluşturulamadı: ' + e.message, true); }
+  }
+  const fd = new FormData(); fs.forEach(f => fd.append('files', f));
+  document.querySelectorAll(`input[data-belge="${tip}"]`).forEach(i => { if (i.value.trim()) fd.append(i.dataset.alan, i.value.trim()); });
+  yaz('dBelge', 'Yükleniyor...', false);
+  try {
+    const j = await api(`/belge/${JOB}/${tip}`, {method:'POST', body: fd});
+    yaz('dBelge', `${j.tip_adi}: ${j.yuklenen.length} dosya yerel diske kaydedildi ve okundu (${j.dizin}).` + j.yuklenen.map(b => `\n• ${b.dosya_adi}: ${b.cikarim_notu}`).join('') + (j.denetim_yenilenmeli ? '\nBelgeler değişti: denetimi yeniden çalıştırın.' : ''), false);
+    $('belge_' + tip).value = ''; await belgeListele();
+    await okuVeAktar(false, false);  // yüklemede okunan değerleri forma otomatik aktar (boş/otomatik dolmuş alanlara)
+  } catch(e) { yaz('dBelge', 'Hata: ' + e.message, true); }
+}
+async function belgeListele(){
+  if (!JOB) return;
+  try {
+    const j = await api(`/belge/${JOB}`);
+    BELGE_TIPLERI.forEach(([k]) => {
+      const t = j.tipler[k]; const r = $('rozet_' + k); r.textContent = t.belgeler.length; r.style.display = t.belgeler.length ? 'inline-block' : 'none';
+      $('liste_' + k).innerHTML = t.belgeler.length ? '<table><tr><th>Dosya</th><th>Boyut</th><th>Yükleme</th><th>Okuma</th><th>Referans değerler</th><th>Not</th></tr>' + t.belgeler.map(b =>
+        `<tr><td>${esc(b.dosya_adi)}</td><td>${(b.boyut_bayt/1024).toFixed(0)} KB</td><td>${esc(b.yukleme_zamani)}</td><td>${esc(YONTEM_AD[(b.okuma || {}).yontem] || '-')}</td><td>${esc(Object.entries(b.degerler).map(([a, v]) => a + '=' + v).join(', ') || '-')}</td><td>${esc(b.cikarim_notu)}</td></tr>`).join('') + '</table>' : '<p class="kilit">Bu sekmede yüklenmiş belge yok.</p>';
+    });
+    $('okuAktarKutu').style.display = j.toplam ? 'block' : 'none';
+  } catch(e) { /* iş yoksa sessiz */ }
+}
+// ---------------------------------------------------------------- Oku ve Forma Aktar (yerel PDF metin / OCR)
+const YONTEM_AD = {pdf_metin: 'PDF metni (doğrudan)', ocr: 'OCR (tur+eng)', ocr_yok: 'OCR motoru yok', hata: 'Okunamadı'};
+function etiketKoy(id, metin, tur){
+  const el = $(id); if (!el) return;
+  let e = $('etiket_' + id);
+  if (!e) { e = document.createElement('small'); e.id = 'etiket_' + id; e.className = 'ocr-etiket'; el.insertAdjacentElement('afterend', e); }
+  e.textContent = metin; e.dataset.tur = tur; e.style.display = metin ? 'inline-block' : 'none';
+}
+function ocrDinle(id){
+  const el = $(id); if (!el || el.dataset.ocrDinle) return; el.dataset.ocrDinle = '1';
+  const f = () => { if (el.dataset.otomatik === '1') { el.dataset.otomatik = '0'; el.classList.remove('ocr-dolu'); etiketKoy(id, 'Elle düzeltildi (belge değeri: ' + (el.dataset.belgeDeger || '-') + ')', 'elle'); } };
+  el.addEventListener('input', f); el.addEventListener('change', f);
+}
+async function okuVeAktar(yeniden, hepsi){
+  if (!JOB) return yaz('dOku', 'Önce belge yükleyin.', true);
+  $('okuAktarBtn').disabled = true;
+  if (yeniden) yaz('dOku', 'Belgeler yerel olarak okunuyor (OCR birkaç saniye–birkaç dakika sürebilir)...', false);
+  try {
+    const j = await api(`/belge/${JOB}/oku?yeniden=${yeniden ? 'true' : 'false'}`, {method:'POST'});
+    const dolan = [];
+    Object.values(j.form_onerisi).forEach(a => {
+      const el = $(a.form_alani); if (!el || a.deger === null || a.deger === undefined) return;
+      if (!hepsi && el.value !== '' && el.dataset.otomatik !== '1') return;  // kullanıcının elle girdiğini ezme
+      el.value = a.deger; el.dataset.otomatik = '1'; el.dataset.belgeDeger = a.deger; el.classList.add('ocr-dolu'); ocrDinle(a.form_alani);
+      const kaynak = `${a.tip_adi || ''}${a.kaynak_dosya ? ' / ' + a.kaynak_dosya : ''}`;
+      const guven = (a.guven !== null && a.guven !== undefined) ? `, güven %${Math.round(a.guven)}` : '';
+      const metin = a.kaynak_yontem === 'ocr' ? `OCR ile bulundu, kontrol edin (${kaynak}${guven})` : `${a.uyari || 'Belgeden okundu, kontrol edin'} (${kaynak})`;
+      etiketKoy(a.form_alani, metin + (a.celiski ? ' · ' + a.celiski : ''), a.kaynak_yontem === 'ocr' ? 'ocr' : 'pdf');
+      dolan.push(`${a.ad}: ${a.deger}${a.birim && a.birim !== 'kat' ? ' ' + a.birim : (a.birim === 'kat' ? ' kat' : '')} [${YONTEM_AD[a.kaynak_yontem] || a.kaynak_yontem}]`);
+    });
+    j.belirsiz.forEach(b => { const el = $(b.form_alani); if (el && el.value === '') etiketKoy(b.form_alani, `Emin olunamadı, boş bırakıldı – belgeden kontrol edin${b.adaylar && b.adaylar.length ? ' (okunan: ' + b.adaylar.join(', ') + ')' : ''}`, 'belirsiz'); });
+    let m = dolan.length ? `Forma aktarılan ${dolan.length} değer (kontrol edip "Formu Kaydet"e basın):\n• ` + dolan.join('\n• ') : 'Belgelerde forma aktarılabilecek değer bulunamadı.';
+    if (j.belirsiz.length) m += `\nEmin olunamayan ${j.belirsiz.length} değer boş bırakıldı: ` + j.belirsiz.map(b => `${b.ad} (${b.neden || 'belirsiz'})`).join('; ');
+    m += '\n' + j.belgeler.map(b => `${b.dosya_adi}: ${YONTEM_AD[b.yontem] || b.yontem}${b.sure_sn !== null && b.sure_sn !== undefined ? ' · ' + b.sure_sn + ' sn' : ''}`).join(' | ');
+    if (j.denetim_yenilenmeli) m += '\nBelgeler yeniden okundu: denetimi yeniden çalıştırın.';
+    const planKat = j.form_onerisi['plan_kat_adedi'];
+    if (planKat && $('proje_kat_adedi').value === '') etiketKoy('proje_kat_adedi', `Belgedeki kat adedi (${planKat.deger}) imar planında izin verilen kattır ve "Plan kat adedi"ne yazıldı; projedeki kat adedini girin (boşsa ilgili kurallar MANUEL KONTROL olur).`, 'belirsiz');
+    if (hepsi && dolan.length) {  // okunan değerler forma yazıldıktan sonra form otomatik kaydedilir (düzeltme sonrası yeniden kaydedilebilir)
+      const ok = await formKaydet();
+      m += ok ? '\nForm okunan değerlerle otomatik kaydedildi. Düzeltme yaparsanız "Formu Kaydet"e yeniden basın.' : '\nForm otomatik kaydedilemedi; değerleri kontrol edip "Formu Kaydet"e basın.';
+    }
+    yaz('dOku', m, false);
+    if (yeniden) belgeListele();
+  } catch(e) { yaz('dOku', 'Okuma hatası: ' + e.message, true); }
+  finally { $('okuAktarBtn').disabled = false; }
+}
+belgeSekmeCiz();
 kurallariYukle();
 </script>
 </body>

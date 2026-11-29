@@ -42,11 +42,12 @@ def test_t2_job_id_uretir(client):
     assert r2.json()["job_id"] == jid
 
 
-# T3
-def test_t3_form_onaysiz_denetim_reddedilir(client):
+# T3 (v5.9.0: form onayı kilidi kaldırıldı; onaysız formda denetim yapılır, raporun başına uyarı eklenir)
+def test_t3_form_onaysiz_denetim_uyariyla_yapilir(client):
     job, _ = akis(client, form={**FORM, "form_onay": False})
     r = client.post("/denetle", json={"job_id": job})
-    assert r.status_code == 400 and "form" in r.json()["detail"].lower()
+    assert r.status_code == 200, r.text
+    assert r.json()["form_onay"] is False and r.json()["uyarilar"][0].startswith("Form onayı verilmedi")
     assert client.post("/denetle", json={}).status_code == 400
 
 

@@ -4,22 +4,24 @@ from __future__ import annotations
 import gc
 import logging
 import os
+import re
 import tempfile
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 
-from . import config, dxf_parser, rules_engine, rules_store, session_store
+from . import belgeler, config, dxf_parser, ocr_okuyucu, rules_engine, rules_store, session_store
 from .report_excel import excel_uret
 from .report_pdf import font_sec, pdf_uret
+from .report_dxf import dxf_rapor_uret
 
 
 def _log_kur() -> logging.Logger:
@@ -81,22 +83,46 @@ class BagimsizBolum(BaseModel):
     alan_m2: float = Field(gt=0)
 
 
+# Boş string / null / yalnızca boşluk gelen sayısal ve tarih alanları None kabul edilir (form kaydı asla bu yüzden düşmez).
+_BOSALABILIR_SAYI = ("parsel_alani_m2", "yol_genisligi_m", "emsal", "taks", "on_bahce_m", "yan_bahce_m", "arka_bahce_m",
+                     "bina_yuksekligi_m", "toplam_emsal_alani_m2", "zemin_kat_yuksekligi_m", "normal_kat_yuksekligi_m",
+                     "bodrum_kat_yuksekligi_m", "asma_kat_ic_yukseklik_m", "kademe_cephe_m", "kademe_yuksekligi_m")
+_BOSALABILIR_TAM = ("plan_kat_adedi", "proje_kat_adedi", "otopark_sayisi_beyan")
+
+
+def _bos_mu(v: Any) -> bool:
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+def _sayi_metni(v: Any) -> Any:
+    """'720,25' -> '720.25', '1.250,5' -> '1250.5', ' 12 ' -> '12'. Sayı değilse olduğu gibi bırakır (Pydantic doğrular)."""
+    if not isinstance(v, str):
+        return v
+    t = v.strip().replace(" ", "").replace("\u00a0", "")
+    if "," in t and "." in t:
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    elif "," in t:
+        t = t.replace(",", ".") if t.count(",") == 1 else t
+    return t
+
+
 class ImarDurumu(BaseModel):
     job_id: str | None = None
     ada_parsel: str | None = Field(default=None, max_length=60)
-    parsel_alani_m2: float = Field(gt=0)
-    yol_genisligi_m: float = Field(gt=0)
-    nizam: Literal["ayrik", "bitisik", "blok_basi"]
-    kullanim: Literal["konut", "ticaret", "karma"]
+    parsel_alani_m2: Optional[float] = Field(default=None, gt=0)
+    yol_genisligi_m: Optional[float] = Field(default=None, gt=0)
+    # Nizam ve Kullanım denetim için zorunludur; form bunlar boşken de kaydedilebilir, /denetle açık Türkçe 400 verir.
+    nizam: Optional[Literal["ayrik", "bitisik", "blok_basi"]] = None
+    kullanim: Optional[Literal["konut", "ticaret", "karma"]] = None
     emsal: float | None = Field(default=None, ge=0)
     taks: float | None = Field(default=None, ge=0, le=1)
     on_bahce_m: float | None = Field(default=None, ge=0)
     yan_bahce_m: float | None = Field(default=None, ge=0)
     arka_bahce_m: float | None = Field(default=None, ge=0)
     plan_kat_adedi: int | None = Field(default=None, ge=1)
-    proje_kat_adedi: int = Field(ge=1, le=60)
+    proje_kat_adedi: Optional[int] = Field(default=None, ge=1, le=60)
     bina_yuksekligi_m: float | None = Field(default=None, ge=0)
-    basvuru_tarihi: date
+    basvuru_tarihi: Optional[date] = None
     insaat_basladi: bool = False
     toplam_emsal_alani_m2: float | None = Field(default=None, ge=0)
     zemin_kat_yuksekligi_m: float | None = Field(default=None, ge=0)
@@ -111,6 +137,65 @@ class ImarDurumu(BaseModel):
     otopark_sayisi_beyan: int | None = Field(default=None, ge=0)
     bagimsiz_bolumler: list[BagimsizBolum] = Field(default_factory=list)
     form_onay: bool = False
+
+    @field_validator(*_BOSALABILIR_SAYI, mode="before")
+    @classmethod
+    def _bos_sayi(cls, v: Any) -> Any:
+        return None if _bos_mu(v) else _sayi_metni(v)
+
+    @field_validator(*_BOSALABILIR_TAM, mode="before")
+    @classmethod
+    def _bos_tam(cls, v: Any) -> Any:
+        if _bos_mu(v):
+            return None
+        v = _sayi_metni(v)
+        if isinstance(v, str):
+            try:
+                f = float(v)
+                return int(f) if f.is_integer() else v
+            except ValueError:
+                return v
+        return v
+
+    @field_validator("basvuru_tarihi", mode="before")
+    @classmethod
+    def _bos_tarih(cls, v: Any) -> Any:
+        if _bos_mu(v):
+            return None
+        if isinstance(v, str):
+            t = v.strip()
+            m = re.fullmatch(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})", t)  # 01.06.2026 (TR biçimi) -> 2026-06-01
+            if m:
+                return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+            return t
+        return v
+
+    @field_validator("ada_parsel", "job_id", mode="before")
+    @classmethod
+    def _bos_metin(cls, v: Any) -> Any:
+        return None if _bos_mu(v) else v
+
+    @field_validator("insaat_basladi", "asma_kat_var", "kademe_var", "form_onay", mode="before")
+    @classmethod
+    def _bos_bool(cls, v: Any) -> Any:
+        return False if _bos_mu(v) else v
+
+    @field_validator("kapici_dairesi", mode="before")
+    @classmethod
+    def _bos_kapici(cls, v: Any) -> Any:
+        return "yok" if _bos_mu(v) else v
+
+    @field_validator("bagimsiz_bolumler", mode="before")
+    @classmethod
+    def _bos_bb(cls, v: Any) -> Any:
+        return [] if v is None else v
+
+    @field_validator("nizam", "kullanim", mode="before")
+    @classmethod
+    def _zorunlu_secim(cls, v: Any) -> Any:
+        if _bos_mu(v):
+            return None
+        return v.strip() if isinstance(v, str) else v
 
 
 class BirimTeyit(BaseModel):
@@ -167,8 +252,14 @@ def saglik() -> dict[str, Any]:
         font = font_sec()["ad"]
     except FileNotFoundError:
         font = "YOK"
+    try:
+        m = ocr_okuyucu.motor_durumu()
+        ocr = {k: m.get(k) for k in ("ocr_hazir", "tesseract", "diller", "tur_eng", "pytesseract", "pymupdf", "pdfplumber",
+                                     "pillow", "dis_servis")}
+    except Exception as e:  # noqa: BLE001
+        ocr = {"ocr_hazir": False, "hata": type(e).__name__}
     return {"durum": "ok", "surum": config.VERSION, "ram": config.ram_durumu(), "kurallar": kural, "pdf_font": font,
-            "workers": 1, "adres": f"http://{config.HOST}:{config.PORT}"}
+            "workers": 1, "adres": f"http://{config.HOST}:{config.PORT}", "ocr": ocr}
 
 
 # ------------------------------------------------------------------ iş akışı
@@ -206,12 +297,14 @@ async def dxf_incele(job_id: str = Form(...), dosya: UploadFile = File(...)) -> 
                     break
                 boyut += len(parca)
                 if boyut > config.DXF_MAX_MB * 1024 * 1024:
-                    raise HTTPException(413, f"DXF {config.DXF_MAX_MB:.0f} MB sınırını aşıyor. Sadeleştirilmiş DXF yükleyin.")
+                    raise HTTPException(413, f"DXF {config.DXF_MAX_MB:.0f} MB üst sınırını aşıyor; dosya reddedildi. Sadeleştirilmiş DXF yükleyin.")
                 f.write(parca)
         uyarilar = []
         mb = boyut / (1024 * 1024)
         if mb > config.DXF_UYARI_MB:
-            uyarilar.append(f"DXF {mb:.1f} MB: büyük dosya. Yalnızca vaziyet/kat planı katmanlarını içeren sadeleştirilmiş DXF önerilir.")
+            uyarilar.append(f"UYARI: DXF {mb:.1f} MB ({config.DXF_UYARI_MB:.0f} MB uyarı eşiğinin üzerinde; üst sınır "
+                            f"{config.DXF_MAX_MB:.0f} MB). Yükleme kabul edildi; işlem yavaş olabilir. Yalnızca vaziyet/kat planı "
+                            "katmanlarını içeren sadeleştirilmiş DXF önerilir.")
         try:
             sonuc = dxf_parser.dxf_incele(gecici)
         except dxf_parser.DxfOkumaHatasi as e:
@@ -236,6 +329,8 @@ async def dxf_incele(job_id: str = Form(...), dosya: UploadFile = File(...)) -> 
             "dxf_surumu": sonuc["dxf_surumu"],
             "boyut_mb": round(mb, 2),
             "uyarilar": uyarilar,
+            "uyari": bool(uyarilar),
+            "boyut_limit_mb": {"uyari": config.DXF_UYARI_MB, "maksimum": config.DXF_MAX_MB},
             "birim": birim,
             "birim_teyidi_gerekli": birim["birim_teyidi_gerekli"],
             "katmanlar": dxf_parser.katman_ozeti(sonuc),
@@ -291,8 +386,13 @@ def katman_esleme(veri: KatmanEsleme) -> dict[str, Any]:
 def denetle(veri: JobIstek) -> dict[str, Any]:
     oturum = _oturum(veri.job_id)
     eksik = []
-    if not oturum.get("form") or not oturum.get("form_onay"):
-        eksik.append("İmar durumu formu onaylanmadı")
+    form = oturum.get("form") or {}
+    if not form:
+        raise HTTPException(400, "İmar Durumu Formu kaydedilmedi. Önce formu kaydedin (en az Nizam ve Kullanım seçili olmalı).")
+    bos_zorunlu = [ad for alan, ad in (("nizam", "Nizam"), ("kullanim", "Kullanım")) if _bos_mu(form.get(alan))]
+    if bos_zorunlu:
+        raise HTTPException(400, f"Denetim başlatılamaz: İmar Durumu Formu'nda {' ve '.join(bos_zorunlu)} boş. "
+                                 "Nizam ve Kullanım alanlarını doldurup formu yeniden kaydedin.")
     if not oturum.get("dxf") or oturum["dxf"].get("durum") != "OKUNDU":
         eksik.append("Okunabilir DXF yüklenmedi")
     elif not oturum.get("dxf_onay"):
@@ -302,15 +402,39 @@ def denetle(veri: JobIstek) -> dict[str, Any]:
     if not oturum.get("katman_esleme") or not oturum.get("katman_onay"):
         eksik.append("Katman eşlemesi yapılmadı/onaylanmadı")
     if eksik:
-        raise HTTPException(400, "FORM ONAYI KİLİDİ: " + "; ".join(eksik) + ".")
+        raise HTTPException(400, "DENETİM ÖN KOŞULU EKSİK: " + "; ".join(eksik) + ".")
     _ram_kontrol()
     try:
         sonuc = rules_engine.denetle(oturum)
+        try:
+            sonuc = belgeler.denetime_uygula(sonuc, oturum["job_id"])
+        except Exception as e:  # noqa: BLE001 - belge karşılaştırması denetimi asla durdurmamalı
+            log.warning("belge_karsilastirma_hatasi job=%s tip=%s", oturum["job_id"], type(e).__name__)
+            sonuc["belgeler"] = {"hata": f"Belge karşılaştırması yapılamadı ({type(e).__name__}); belgeleri elle kontrol edin."}
     finally:
         gc.collect()
+    sonuc = form_onay_isaretle(sonuc, bool(oturum.get("form_onay")))
     oturum["sonuc"] = sonuc
     session_store.kaydet(oturum)
     log.info("denetle job=%s kapsam=%s ozet=%s", oturum["job_id"], sonuc["kapsam_orani"], sonuc["ozet"])
+    return sonuc
+
+
+FORM_ONAY_UYARISI = "Form onayı verilmedi"
+
+
+def form_onay_isaretle(sonuc: dict[str, Any], form_onay: bool) -> dict[str, Any]:
+    """Form onayı yoksa raporun başına "Form onayı verilmedi" uyarısını ekler (JSON/arayüz/PDF/Excel/DXF ortak alanı)."""
+    sonuc["form_onay"] = form_onay
+    uyarilar = [u for u in (sonuc.get("uyarilar") or []) if not str(u).startswith(FORM_ONAY_UYARISI)]
+    if form_onay:
+        sonuc["form_onay_uyarisi"] = None
+    else:
+        metin = (f"{FORM_ONAY_UYARISI}: İmar Durumu Formu verileri kullanıcı tarafından imar durumu belgesiyle "
+                 "karşılaştırılıp onaylanmadı. Form değerlerine dayanan sonuçları belgeyle karşılaştırın.")
+        sonuc["form_onay_uyarisi"] = metin
+        uyarilar.insert(0, metin)
+    sonuc["uyarilar"] = uyarilar
     return sonuc
 
 
@@ -318,7 +442,10 @@ def _rapor_sonuc(job_id: str) -> dict[str, Any]:
     oturum = _oturum(job_id)
     if not oturum.get("sonuc"):
         raise HTTPException(400, "Bu iş için denetim yapılmadı. Önce /denetle çalıştırın.")
-    return oturum["sonuc"]
+    sonuc = oturum["sonuc"]
+    if "form_onay" not in sonuc:  # eski sürümde üretilmiş sonuçlar için
+        sonuc = form_onay_isaretle(sonuc, bool(oturum.get("form_onay")))
+    return sonuc
 
 
 def _sil(p: str) -> None:
@@ -406,3 +533,102 @@ def mevzuat_durum(veri: MevzuatDurum) -> dict[str, Any]:
         return rules_store.mevzuat_durum_degistir(veri.kayit_id, veri.durum)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
+
+
+@app.get("/rapor/{job_id}/dxf")
+def rapor_dxf(job_id: str):
+    sonuc = _rapor_sonuc(job_id)
+    oturum = _oturum(job_id)
+    dxf_veri = oturum.get("dxf", {})
+
+    fd, yol = tempfile.mkstemp(suffix=".dxf", prefix="rapor_")
+    os.close(fd)
+    try:
+        dxf_rapor_uret(sonuc, dxf_veri, Path(yol))
+    except Exception as e:
+        return {"error": f"DXF rapor üretilemedi: {e}"}
+
+    return FileResponse(
+        yol,
+        media_type="application/dxf",
+        filename=f"on_kontrol_{job_id[:8]}.dxf",
+        background=BackgroundTask(lambda: os.unlink(yol) if os.path.exists(yol) else None)
+    )
+
+
+# ------------------------------------------------------------------ belgeler (yalnızca yerel disk)
+@app.post("/is/yeni")
+def is_yeni() -> dict[str, Any]:
+    """Formdan önce belge yükleyip "Oku ve Forma Aktar" yapabilmek için boş iş (job_id) açar."""
+    oturum = session_store.yeni()
+    log.info("is_yeni job=%s", oturum["job_id"])
+    return {"job_id": oturum["job_id"]}
+
+
+@app.post("/belge/{job_id}/oku")  # /belge/{job_id}/{tip} rotasından ÖNCE tanımlı olmalı
+def belge_oku(job_id: str, tip: Optional[str] = None, yeniden: bool = True) -> dict[str, Any]:
+    oturum = _oturum(job_id)
+    _ram_kontrol()
+    try:
+        sonuc = belgeler.oku(oturum["job_id"], tip=tip, yeniden=yeniden)
+    except belgeler.BelgeHatasi as e:
+        raise HTTPException(e.kod, str(e)) from None
+    finally:
+        gc.collect()
+    denetim_vardi = bool(oturum.get("sonuc"))
+    if denetim_vardi and yeniden:
+        oturum["sonuc"] = None
+        session_store.kaydet(oturum)
+    log.info("belge_oku job=%s tip=%s okunan=%s alan=%s", oturum["job_id"], tip, sonuc["okunan_belge"], len(sonuc["form_onerisi"]))
+    sonuc["denetim_yenilenmeli"] = denetim_vardi and yeniden
+    return sonuc
+
+
+@app.post("/belge/{job_id}/{tip}")
+async def belge_yukle(
+    job_id: str,
+    tip: str,
+    files: Optional[list[UploadFile]] = File(None),
+    file: Optional[UploadFile] = File(None),
+    parsel_alani_m2: Optional[str] = Form(None),
+    emsal: Optional[str] = Form(None),
+    taks: Optional[str] = Form(None),
+    kat_adedi: Optional[str] = Form(None),
+    on_bahce_m: Optional[str] = Form(None),
+    yan_bahce_m: Optional[str] = Form(None),
+    arka_bahce_m: Optional[str] = Form(None),
+    yol_genisligi_m: Optional[str] = Form(None),
+) -> dict[str, Any]:
+    dosyalar = [f for f in (files or []) if f is not None and f.filename] + ([file] if file is not None and file.filename else [])
+    try:
+        belgeler.tip_dogrula(tip)
+    except belgeler.BelgeHatasi as e:
+        raise HTTPException(e.kod, str(e)) from None
+    oturum = _oturum(job_id)
+    _ram_kontrol()
+    degerler = {"parsel_alani_m2": parsel_alani_m2, "emsal": emsal, "taks": taks, "kat_adedi": kat_adedi,
+                "on_bahce_m": on_bahce_m, "yan_bahce_m": yan_bahce_m, "arka_bahce_m": arka_bahce_m,
+                "yol_genisligi_m": yol_genisligi_m}
+    try:
+        sonuc = await belgeler.kaydet(oturum["job_id"], tip, dosyalar, degerler)
+    except belgeler.BelgeHatasi as e:
+        raise HTTPException(e.kod, str(e)) from None
+    finally:
+        gc.collect()
+    denetim_vardi = bool(oturum.get("sonuc"))
+    if denetim_vardi:
+        oturum["sonuc"] = None  # rapor yeni belgeleri yansıtsın diye denetim yeniden çalıştırılmalı
+        session_store.kaydet(oturum)
+    log.info("belge_yukle job=%s tip=%s adet=%s", oturum["job_id"], sonuc["tip"], len(sonuc["yuklenen"]))
+    sonuc["denetim_yenilenmeli"] = denetim_vardi
+    return sonuc
+
+
+@app.get("/belge/{job_id}")
+def belge_listele(job_id: str) -> dict[str, Any]:
+    if not belgeler.var_mi(job_id):
+        _oturum(job_id)  # iş yoksa 404
+    try:
+        return belgeler.listele(job_id)
+    except belgeler.BelgeHatasi as e:
+        raise HTTPException(e.kod, str(e)) from None

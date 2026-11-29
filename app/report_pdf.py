@@ -96,6 +96,17 @@ def pdf_uret(sonuc: dict[str, Any], hedef: Path) -> dict[str, Any]:
              align="C", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
 
+    # 1b. Form onayı verilmediyse raporun başında belirgin uyarı
+    if sonuc.get("form_onay_uyarisi"):
+        pdf.set_fill_color(255, 140, 0)
+        pdf.set_text_color(0, 0, 0)
+        pdf.set_font("TR", "B", 12)
+        pdf.multi_cell(0, 7, "DİKKAT: FORM ONAYI VERİLMEDİ", border=1, align="C", fill=True, new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("TR", "", 8.5)
+        pdf.multi_cell(0, 4.5, str(sonuc["form_onay_uyarisi"]), border=1, fill=True, new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(2)
+
     # 2. Kırmızı uyarı kutusu + otomasyon yanlılığı
     pdf.set_fill_color(200, 20, 20)
     pdf.set_text_color(255, 255, 255)

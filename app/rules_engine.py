@@ -837,6 +837,8 @@ def yururluk_kontrol(form: dict[str, Any]) -> tuple[bool, str]:
     if form.get("insaat_basladi"):
         return True, "İnşaat başlamış olarak beyan edildi; tüm kurallar MANUEL KONTROL."
     t = form.get("basvuru_tarihi")
+    if t is None or (isinstance(t, str) and not t.strip()):
+        return True, "Başvuru tarihi girilmedi; yürürlük belirlenemedi, tüm kurallar MANUEL KONTROL."
     try:
         d = date.fromisoformat(str(t))
     except (TypeError, ValueError):

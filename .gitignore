@@ -13,3 +13,9 @@ temp_jobs/
 *.tmp
 # Kullanıcı onayıyla oluşan çalışma zamanı dosyası (yerel kalır)
 kurallar.json
+# Yüklenen belgeler yalnızca yerel diskte kalır
+data/
+# Yerel taşınabilir OCR motoru (Tesseract tur+eng)
+tools/
+# Yerel canlı doğrulama betikleri (ürün kaynağı değildir)
+canli/

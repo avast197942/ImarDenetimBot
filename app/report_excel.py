@@ -46,6 +46,11 @@ def excel_uret(sonuc: dict[str, Any], hedef: Path) -> str:
     ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
     for b in sonuc["belirsiz"] or ["(yok)"]:
         ws.append([b])
+    if sonuc.get("form_onay_uyarisi"):
+        ws.insert_rows(1, amount=1)
+        ws["A1"] = str(sonuc["form_onay_uyarisi"])
+        ws["A1"].font = Font(bold=True, color="000000", size=12)
+        ws["A1"].fill = PatternFill("solid", fgColor="FF8C00")
     _genislik(ws, {"A": 8, "B": 26, "C": 30, "D": 18, "E": 30, "F": 16, "G": 18, "H": 14, "I": 80})
 
     wf = wb.create_sheet("Form")

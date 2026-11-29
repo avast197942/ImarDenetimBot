@@ -6,7 +6,7 @@ from pathlib import Path
 
 import psutil
 
-VERSION = "5.6.0"
+VERSION = "5.9.0"
 APP_TITLE = "MİMARİ PROJE ÖN KONTROL SİSTEMİ"
 REPORT_TITLE = "MİMARİ PROJE ÖN KONTROL RAPORU"
 
@@ -17,6 +17,7 @@ JOBS_DIR = BASE_DIR / "temp_jobs"
 LOG_DIR = BASE_DIR / "logs"
 FONT_DIR = BASE_DIR / "fonts"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+BELGE_DIR = BASE_DIR / "data" / "belgeler"  # yüklenen belgeler yalnızca yerel diskte
 
 TASLAK_DOSYA = "kurallar.taslak.json"
 ONAYLI_DOSYA = "kurallar.json"
@@ -30,8 +31,12 @@ TOTAL_RAM_GB = round(psutil.virtual_memory().total / (1024 ** 3), 2)
 DEFAULT_RAM_ESIK = 75.0 if TOTAL_RAM_GB <= 4.0 else 80.0
 RAM_ESIK = float(os.environ.get("IMAR_RAM_ESIK", DEFAULT_RAM_ESIK))
 
-DXF_UYARI_MB = 5.0
-DXF_MAX_MB = 30.0
+# DXF boyutu: 20 MB üzeri yalnızca uyarı (yükleme engellenmez), 50 MB üzeri reddedilir (HTTP 413).
+DXF_UYARI_MB = 20.0
+DXF_MAX_MB = 50.0
+# Belge (İmar Durumu / Plankote / Tapu / LİHKAP) yükleme sınırları
+BELGE_MAX_MB = 25.0
+BELGE_MAX_ADET = 20
 MAX_ENTITY = 200_000
 JOB_TTL_SAAT = 24
 
