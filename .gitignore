@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+uploads/
+logs/
+*.log
+temp_jobs/
+.env
+*.dxf
+*.dwg
+.pytest_cache/
+*.tmp
+# Kullanıcı onayıyla oluşan çalışma zamanı dosyası (yerel kalır)
+kurallar.json

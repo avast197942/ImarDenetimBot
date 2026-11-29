@@ -1,0 +1,1 @@
+DejaVuSans.ttf ve DejaVuSans-Bold.ttf yerel kurulumda bu klasordedir (Arial bulunamazsa PDF icin yedek font). Ikili dosya oldugu icin bu depoya eklenmedi; gerekirse https://github.com/dejavu-fonts/dejavu-fonts adresinden indirilip bu klasore konulabilir.

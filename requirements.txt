@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+ezdxf
+shapely
+fpdf2
+openpyxl
+psutil
+pytest
+httpx

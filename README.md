@@ -1,0 +1,37 @@
+# ImarDenetimBot — Mimari Proje Ön Kontrol Sistemi (v5.6)
+
+Konya Büyükşehir Belediyesi İmar Yönetmeliği (RG 17.04.2026/33227) ve 13.02.2026 tarihli 166 sayılı
+Meclis Kararı esaslı **ön kontrol** aracı. **Resmî onay/denetim aracı değildir; son karar kontrol mimarındadır.**
+
+## Çalıştırma
+- `baslat.cmd` → sunucuyu gizli pencerede başlatır ve tarayıcıda `http://127.0.0.1:8000` açar.
+- `durdur.cmd` → yalnızca bu klasörün sanal ortamıyla çalışan sunucuyu durdurur.
+- Elle: `.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1`
+
+## İş akışı
+Form (onay) → DXF incele (birim teyidi) → Katman eşleme (onay) → Denetle → Rapor (HTML/PDF/Excel)
+
+`/denetle` form onayı, DXF onayı, birim teyidi ve katman eşlemesi tamamlanmadan çalışmaz.
+
+## Kurallar
+- `kurallar.taslak.json`: kullanıcının verdiği K01–K16 tablosu (aynen). Durum: ONAY_BEKLIYOR.
+- `kurallar.json`: yalnızca arayüzdeki "Kural Onayı" bölümünden satır satır onayla oluşturulur.
+  Yokken tüm kurallar MANUEL KONTROL döner.
+- `mevzuat.json`: bağlı mevzuat kayıtları. Kayıt GÜNCEL değilse bağlı kural MANUEL KONTROL olur.
+  Otomatik yaşlanma yoktur.
+- Başvuru tarihi 17.04.2026 öncesi veya inşaat başlamışsa tüm kurallar MANUEL KONTROL.
+
+## Sonuç sınıfları
+Yalnızca `UYGUN`, `HATA`, `MANUEL KONTROL`. Sınırın ±%1'i / ±0.02 m tolerans bandı içi MANUEL KONTROL.
+
+## Güvenlik ve bellek
+- Yalnızca 127.0.0.1, tek worker. Yüklenen DXF ayrıştırma biter bitmez silinir.
+- RAM eşiği: ≤4 GB RAM'de %75, üstünde %80 (`IMAR_RAM_ESIK` ile değiştirilebilir). Eşik aşılırsa yeni iş reddedilir.
+- Loglara (`logs/app.log`) kişisel veri ve dosya adı yazılmaz; yalnızca iş no ve sayısal özet.
+
+## PDF fontu
+Önce `C:\Windows\Fonts\arial.ttf`; yoksa proje içi `fonts/DejaVuSans.ttf` (lisans: `fonts/DejaVu-LICENSE.txt`).
+
+## Testler
+`.venv\Scripts\python.exe -m pytest` (T1–T11 + ek testler, sentetik DXF ile).
+Gerçek (anonimleştirilmiş) DXF testi kullanıcı tarafından yapılmalıdır.
