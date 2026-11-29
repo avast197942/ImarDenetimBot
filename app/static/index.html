@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MİMARİ PROJE ÖN KONTROL SİSTEMİ</title>
+<style>
+  body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f3f5f8;color:#1d2330}
+  header{background:#1f3a5f;color:#fff;padding:14px 22px}
+  header h1{margin:0;font-size:21px}
+  header small{opacity:.8}
+  main{max-width:1100px;margin:0 auto;padding:16px}
+  .uyari{background:#c81414;color:#fff;padding:10px 14px;border-radius:6px;font-weight:bold;margin-bottom:8px}
+  .otomasyon{background:#fff3cd;border:1px solid #e0c060;padding:8px 12px;border-radius:6px;font-size:13px;margin-bottom:14px}
+  section{background:#fff;border-radius:8px;padding:14px 18px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  section h2{margin:0 0 10px;font-size:17px;color:#1f3a5f}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px}
+  label{font-size:13px;display:flex;flex-direction:column;gap:3px}
+  input,select{padding:5px 7px;border:1px solid #b8c0cc;border-radius:4px;font-size:13px}
+  button{background:#1f3a5f;color:#fff;border:0;border-radius:5px;padding:8px 14px;cursor:pointer;font-size:14px;margin-top:8px}
+  button.ikincil{background:#5b6b80}
+  button:disabled{background:#9aa5b5;cursor:not-allowed}
+  .durum{font-size:13px;margin-top:8px;white-space:pre-wrap}
+  .hata{color:#b00000}.ok{color:#11701c}
+  table{border-collapse:collapse;width:100%;font-size:12.5px}
+  th,td{border:1px solid #c9d0da;padding:4px 6px;vertical-align:top;text-align:left}
+  th{background:#e8ecf2}
+  .UYGUN{background:#dcf5dc}.HATA{background:#fad7d7}.MANUEL{background:#fff3cd}
+  .kilit{font-size:12px;color:#555}
+  .bb-satir{display:flex;gap:6px;margin-bottom:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>MİMARİ PROJE ÖN KONTROL SİSTEMİ</h1>
+  <small>Konya BB İmar Yönetmeliği (RG 17.04.2026/33227) ve 166 sayılı Meclis Kararı esaslı ön kontrol · Yalnızca bu bilgisayarda (127.0.0.1) çalışır</small>
+</header>
+<main>
+  <div class="uyari">BU BİR ÖN KONTROL ARACIDIR. RESMÎ ONAY/DENETİM YERİNE GEÇMEZ. SON KARAR KONTROL MİMARINDADIR.</div>
+  <div class="otomasyon"><b>Otomasyon yanlılığı uyarısı:</b> "UYGUN" sonucu kuralın sağlandığının kanıtı değildir. Her sonucu projeyle karşılaştırın; MANUEL KONTROL maddelerini mutlaka elle inceleyin.</div>
+  <div id="kuralDurum" class="otomasyon" style="background:#eef3fb;border-color:#9db3d6"></div>
+
+  <section id="s1">
+    <h2>1) İmar Durumu Formu</h2>
+    <div class="grid">
+      <label>Ada / Parsel (isteğe bağlı)<input id="ada_parsel" maxlength="60"></label>
+      <label>Parsel alanı (m²) *<input id="parsel_alani_m2" type="number" step="0.01"></label>
+      <label>Yol genişliği (m) *<input id="yol_genisligi_m" type="number" step="0.01"></label>
+      <label>Nizam *<select id="nizam"><option value="ayrik">Ayrık</option><option value="bitisik">Bitişik</option><option value="blok_basi">Blok başı</option></select></label>
+      <label>Kullanım *<select id="kullanim"><option value="konut">Konut</option><option value="ticaret">Ticaret</option><option value="karma">Karma</option></select></label>
+      <label>Emsal (KAKS)<input id="emsal" type="number" step="0.01"></label>
+      <label>TAKS (0–1)<input id="taks" type="number" step="0.01"></label>
+      <label>Ön bahçe (m)<input id="on_bahce_m" type="number" step="0.01"></label>
+      <label>Yan bahçe (m)<input id="yan_bahce_m" type="number" step="0.01"></label>
+      <label>Arka bahçe (m)<input id="arka_bahce_m" type="number" step="0.01"></label>
+      <label>Plan kat adedi<input id="plan_kat_adedi" type="number" step="1"></label>
+      <label>Proje kat adedi (bodrum hariç) *<input id="proje_kat_adedi" type="number" step="1"></label>
+      <label>Bina yüksekliği (m)<input id="bina_yuksekligi_m" type="number" step="0.01"></label>
+      <label>Başvuru tarihi *<input id="basvuru_tarihi" type="date"></label>
+      <label>İnşaat başladı mı?<select id="insaat_basladi"><option value="false">Hayır</option><option value="true">Evet</option></select></label>
+      <label>Toplam emsal alanı (m², beyan)<input id="toplam_emsal_alani_m2" type="number" step="0.01"></label>
+      <label>Zemin kat yüksekliği (m)<input id="zemin_kat_yuksekligi_m" type="number" step="0.01"></label>
+      <label>Normal kat yüksekliği (m)<input id="normal_kat_yuksekligi_m" type="number" step="0.01"></label>
+      <label>Bodrum kat yüksekliği (m)<input id="bodrum_kat_yuksekligi_m" type="number" step="0.01"></label>
+      <label>Asma kat var mı?<select id="asma_kat_var"><option value="false">Hayır</option><option value="true">Evet</option></select></label>
+      <label>Asma kat iç yüksekliği (m)<input id="asma_kat_ic_yukseklik_m" type="number" step="0.01"></label>
+      <label>Kademe var mı?<select id="kademe_var"><option value="false">Hayır</option><option value="true">Evet</option></select></label>
+      <label>Kademe cephe uzunluğu (m)<input id="kademe_cephe_m" type="number" step="0.01"></label>
+      <label>Kademe yüksekliği (m)<input id="kademe_yuksekligi_m" type="number" step="0.01"></label>
+      <label>Kapıcı dairesi<select id="kapici_dairesi"><option value="yok">Yok</option><option value="bina_ici">Bina içi</option><option value="bina_disi">Bina dışı</option></select></label>
+    </div>
+    <p class="kilit">Bağımsız bölümler (DXF'te bağımsız bölüm katmanı yoksa kullanılır):</p>
+    <div id="bbListe"></div>
+    <button class="ikincil" type="button" onclick="bbEkle()">+ Bağımsız bölüm</button>
+    <p><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="form_onay"> Form verilerini imar durumu belgesiyle karşılaştırdım ve onaylıyorum.</label></p>
+    <button onclick="formKaydet()">Formu Kaydet</button>
+    <div id="d1" class="durum"></div>
+  </section>
+
+  <section id="s2">
+    <h2>2) DXF Yükle ve İncele</h2>
+    <p class="kilit">DWG desteklenmez. 5 MB üzeri dosyalarda sadeleştirilmiş DXF önerilir.</p>
+    <input type="file" id="dxf" accept=".dxf">
+    <button onclick="dxfYukle()">DXF'i İncele</button>
+    <div id="d2" class="durum"></div>
+    <div id="birimKutu" style="display:none">
+      <label>Çizim birimi teyidi *<select id="birim"><option value="">Seçiniz</option><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select></label>
+      <button onclick="birimTeyit()">Birimi Teyit Et</button>
+    </div>
+    <div id="okunamayan"></div>
+  </section>
+
+  <section id="s3">
+    <h2>3) Katman Eşleme</h2>
+    <p class="kilit">Her rol için DXF katman(lar)ını seçin (Ctrl ile çoklu seçim). Eşlenmeyen role bağlı geometrik kurallar MANUEL KONTROL olur.</p>
+    <div id="eslemeTablo"></div>
+    <p><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="dxf_onay"> DXF inceleme sonucunu (birim, katmanlar, okunamayan öğeler) gördüm ve onaylıyorum.</label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="katman_onay"> Katman eşlemesini onaylıyorum.</label></p>
+    <button onclick="eslemeKaydet()">Eşlemeyi Kaydet</button>
+    <div id="d3" class="durum"></div>
+  </section>
+
+  <section id="s4">
+    <h2>4) Onay ve Denetim</h2>
+    <button onclick="denetle()">Denetle</button>
+    <div id="d4" class="durum"></div>
+  </section>
+
+  <section id="s5">
+    <h2>5) Rapor</h2>
+    <div id="rapor"></div>
+  </section>
+
+  <section id="s6">
+    <h2>Kural Onayı (kurallar.json)</h2>
+    <p class="kilit">Kurallar yalnızca sizin satır satır onayınızla otomatik değerlendirmeye alınır. Onaylanmayan kural MANUEL KONTROL kalır.</p>
+    <div id="kuralTablo"></div>
+    <p><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="mevzuat_teyit"> Bağlı mevzuat kayıtlarının (Konya İY 2026, 166 sayılı karar, PAİY) GÜNCEL olduğunu teyit ediyorum.</label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="onay_beyani"> İşaretlediğim kuralları satır satır okudum ve onaylıyorum.</label></p>
+    <button onclick="kuralOnayla()">Seçilen Kuralları Onayla (kurallar.json oluştur)</button>
+    <button class="ikincil" onclick="onayGeriAl()">Onayı Geri Al</button>
+    <div id="d6" class="durum"></div>
+  </section>
+</main>
+<script>
+let JOB = null, ROLLER = [], KATMANLAR = [];
+const $ = id => document.getElementById(id);
+function yaz(id, msg, hata){ $(id).className = 'durum ' + (hata ? 'hata' : 'ok'); $(id).textContent = msg; }
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function api(url, opts){
+  const r = await fetch(url, opts); let j = null;
+  try { j = await r.json(); } catch(e) { j = {detail: 'Sunucu yanıtı okunamadı'}; }
+  if (!r.ok) { const d = j.detail; throw new Error(typeof d === 'string' ? d : (j.hata || JSON.stringify(d))); }
+  return j;
+}
+function bbEkle(tur='konut', alan=''){
+  const d = document.createElement('div'); d.className = 'bb-satir';
+  d.innerHTML = `<select class="bb-tur"><option value="konut">Konut</option><option value="ofis">Ofis</option><option value="buro">Büro</option><option value="dukkan">Dükkan</option></select><input class="bb-alan" type="number" step="0.01" placeholder="Brüt alan m²"><button class="ikincil" type="button" style="margin:0" onclick="this.parentNode.remove()">Sil</button>`;
+  d.querySelector('.bb-tur').value = tur; d.querySelector('.bb-alan').value = alan; $('bbListe').appendChild(d);
+}
+const SAYI = ['parsel_alani_m2','yol_genisligi_m','emsal','taks','on_bahce_m','yan_bahce_m','arka_bahce_m','bina_yuksekligi_m','toplam_emsal_alani_m2','zemin_kat_yuksekligi_m','normal_kat_yuksekligi_m','bodrum_kat_yuksekligi_m','asma_kat_ic_yukseklik_m','kademe_cephe_m','kademe_yuksekligi_m'];
+const TAM = ['plan_kat_adedi','proje_kat_adedi'];
+async function formKaydet(){
+  const v = {job_id: JOB, ada_parsel: $('ada_parsel').value || null, nizam: $('nizam').value, kullanim: $('kullanim').value,
+    basvuru_tarihi: $('basvuru_tarihi').value || null, insaat_basladi: $('insaat_basladi').value === 'true',
+    asma_kat_var: $('asma_kat_var').value === 'true', kademe_var: $('kademe_var').value === 'true',
+    kapici_dairesi: $('kapici_dairesi').value, form_onay: $('form_onay').checked, bagimsiz_bolumler: []};
+  SAYI.forEach(k => { const x = $(k).value; v[k] = x === '' ? null : parseFloat(x); });
+  TAM.forEach(k => { const x = $(k).value; v[k] = x === '' ? null : parseInt(x); });
+  document.querySelectorAll('.bb-satir').forEach(r => { const a = r.querySelector('.bb-alan').value; if (a) v.bagimsiz_bolumler.push({tur: r.querySelector('.bb-tur').value, alan_m2: parseFloat(a)}); });
+  try {
+    const j = await api('/imar-durumu', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(v)});
+    JOB = j.job_id;
+    yaz('d1', `Kaydedildi. İş No: ${JOB}\nForm onayı: ${j.form_onay ? 'VAR' : 'YOK (denetim kilitli)'}` + (j.yururluk_tum_manuel ? `\n${j.yururluk_notu}` : ''), !j.form_onay);
+  } catch(e) { yaz('d1', 'Hata: ' + e.message, true); }
+}
+async function dxfYukle(){
+  if (!JOB) return yaz('d2', 'Önce formu kaydedin.', true);
+  const f = $('dxf').files[0]; if (!f) return yaz('d2', 'DXF dosyası seçin.', true);
+  const fd = new FormData(); fd.append('job_id', JOB); fd.append('dosya', f);
+  yaz('d2', 'İnceleniyor...', false); $('okunamayan').innerHTML = ''; $('birimKutu').style.display = 'none';
+  try {
+    const j = await api('/dxf-incele', {method:'POST', body: fd});
+    ROLLER = j.roller; KATMANLAR = j.katmanlar.map(k => k.ad);
+    let m = `DXF ${j.dxf_surumu}, ${j.boyut_mb} MB, ${KATMANLAR.length} katman.\n$INSUNITS=${j.birim.insunits} (${j.birim.tespit_edilen_birim || 'belirsiz'})`;
+    if (j.birim_teyidi_gerekli) { m += `\nBİRİM TEYİDİ GEREKLİ: ${j.birim.neden}`; $('birimKutu').style.display = 'block'; }
+    j.uyarilar.concat(j.notlar).forEach(u => m += '\nUyarı: ' + u);
+    yaz('d2', m, j.birim_teyidi_gerekli);
+    if (j.okunamayan_sayisi) {
+      $('okunamayan').innerHTML = `<p class="hata">Okunamayan/desteklenmeyen ${j.okunamayan_sayisi} öğe (MANUEL raporlanır):</p><table><tr><th>Tip</th><th>Handle</th><th>Katman</th><th>Neden</th></tr>` +
+        j.okunamayan.slice(0, 100).map(o => `<tr><td>${esc(o.type)}</td><td>${esc(o.handle)}</td><td>${esc(o.katman)}</td><td>${esc(o.neden)}</td></tr>`).join('') + '</table>';
+    }
+    eslemeCiz(j.katmanlar);
+  } catch(e) { yaz('d2', 'DXF okunamadı: ' + e.message + '\nGeometrik kontroller MANUEL KONTROL olur.', true); }
+}
+async function birimTeyit(){
+  const b = $('birim').value; if (!b) return yaz('d2', 'Birim seçin.', true);
+  try { await api('/birim-teyit', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({job_id: JOB, birim: b})}); yaz('d2', `Birim teyit edildi: ${b}`, false); }
+  catch(e) { yaz('d2', 'Hata: ' + e.message, true); }
+}
+function eslemeCiz(katmanlar){
+  const ops = katmanlar.map(k => `<option value="${esc(k.ad)}">${esc(k.ad)} (${k.oge_sayisi})</option>`).join('');
+  $('eslemeTablo').innerHTML = '<table><tr><th>Rol</th><th>DXF katman(lar)ı</th></tr>' +
+    ROLLER.map(r => `<tr><td>${r}</td><td><select multiple size="3" data-rol="${r}" style="width:100%">${ops}</select></td></tr>`).join('') + '</table>';
+}
+async function eslemeKaydet(){
+  if (!JOB) return yaz('d3', 'Önce formu kaydedin.', true);
+  const esleme = {};
+  document.querySelectorAll('select[data-rol]').forEach(s => { const v = [...s.selectedOptions].map(o => o.value); if (v.length) esleme[s.dataset.rol] = v; });
+  try {
+    const j = await api('/katman-esleme', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({job_id: JOB, esleme, dxf_onay: $('dxf_onay').checked, katman_onay: $('katman_onay').checked})});
+    yaz('d3', `Eşlenen: ${j.eslenen_roller.join(', ') || '-'}\nEşlenmeyen: ${j.eslenmeyen_roller.join(', ')}\nDXF onayı: ${j.dxf_onay ? 'VAR' : 'YOK'} · Katman onayı: ${j.katman_onay ? 'VAR' : 'YOK'} · Birim: ${j.birim || 'TEYİT EDİLMEDİ'}\n${j.not}`, !(j.dxf_onay && j.katman_onay && j.birim_teyit));
+  } catch(e) { yaz('d3', 'Hata: ' + e.message, true); }
+}
+async function denetle(){
+  if (!JOB) return yaz('d4', 'Önce formu kaydedin.', true);
+  yaz('d4', 'Denetleniyor...', false);
+  try {
+    const j = await api('/denetle', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({job_id: JOB})});
+    yaz('d4', `Denetim tamamlandı. Kapsam oranı: %${j.kapsam_orani}`, false);
+    raporCiz(j);
+  } catch(e) { yaz('d4', e.message, true); }
+}
+function raporCiz(j){
+  const cls = s => s === 'MANUEL KONTROL' ? 'MANUEL' : s;
+  let h = `<div class="uyari">BU BİR ÖN KONTROL RAPORUDUR. RESMÎ ONAY YERİNE GEÇMEZ.</div>`;
+  h += `<p><b>Kapsam oranı:</b> %${j.kapsam_orani} · UYGUN ${j.ozet['UYGUN']} · HATA ${j.ozet['HATA']} · MANUEL KONTROL ${j.ozet['MANUEL KONTROL']}<br><b>Kurallar:</b> ${esc(j.kurallar_dosya)} (${j.kurallar_onayli ? 'kullanıcı onaylı' : 'TASLAK – onay bekliyor'}) · SHA-256 ${esc(j.kurallar_sha256)}</p>`;
+  if (j.belirsiz.length) h += `<p class="hata"><b>Okunamayan / belirsiz öğeler:</b></p><ul>` + j.belirsiz.slice(0, 50).map(b => `<li>${esc(b)}</li>`).join('') + '</ul>';
+  h += '<table><tr><th>Kural</th><th>Ölçülen</th><th>Sınır</th><th>Sonuç</th><th>Katman / Handle</th><th>Not</th></tr>' +
+    j.sonuclar.map(s => `<tr><td>${s.kural} ${esc(s.ad)}<br><small>${esc(s.kaynak)}</small></td><td>${esc(s.olculen)}</td><td>${esc(s.sinir)}</td><td class="${cls(s.sonuc)}"><b>${s.sonuc}</b></td><td>${esc(s.katman)}<br><small>${esc(s.handle)}</small></td><td>${esc(s.not)}</td></tr>`).join('') + '</table>';
+  h += `<p><a href="/rapor/${j.job_id}/pdf" target="_blank"><button>PDF İndir</button></a> <a href="/rapor/${j.job_id}/excel"><button>Excel İndir</button></a></p>`;
+  $('rapor').innerHTML = h;
+}
+async function kurallariYukle(){
+  try {
+    const a = await api('/kurallar'); const t = await api('/kurallar/taslak'); const m = await api('/mevzuat');
+    $('kuralDurum').innerHTML = `<b>Kural durumu:</b> ${a.onayli ? 'kurallar.json KULLANICI ONAYLI' : 'Yalnızca taslak var – kurallar.json ONAY BEKLİYOR (tüm kurallar MANUEL KONTROL)'} · SHA-256 ${esc(a.sha256).slice(0,16)}…<br><b>Mevzuat:</b> ` + m.kayitlar.map(k => `${esc(k.ad)}: ${esc(k.durum)}`).join(' · ');
+    const onayli = new Set(a.onayli ? a.icerik.kurallar.filter(k => k.kullanici_onayi).map(k => k.kod) : []);
+    $('kuralTablo').innerHTML = '<table><tr><th>Onay</th><th>Kod</th><th>Ad</th><th>Kaynak</th><th>Ölçüm</th><th>Sınır</th><th>Konya farkı</th></tr>' +
+      t.icerik.kurallar.map(k => `<tr><td><input type="checkbox" class="kural-onay" value="${k.kod}" ${onayli.has(k.kod) ? 'checked' : ''}></td><td>${k.kod}</td><td>${esc(k.ad)}</td><td>${esc(k.kaynak)}</td><td>${esc(k.dxf_olcum)}</td><td><small>${esc(JSON.stringify(k.sinir))}</small></td><td>${esc(k.konya_farki)}</td></tr>`).join('') + '</table>';
+  } catch(e) { $('kuralDurum').textContent = 'Kurallar okunamadı: ' + e.message; }
+}
+async function kuralOnayla(){
+  const kodlar = [...document.querySelectorAll('.kural-onay:checked')].map(c => c.value);
+  try {
+    const j = await api('/kurallar/onay', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({onaylanan_kodlar: kodlar, mevzuat_teyit: $('mevzuat_teyit').checked, onay_beyani: $('onay_beyani').checked})});
+    yaz('d6', `kurallar.json oluşturuldu (${kodlar.length} kural onaylı). SHA-256 ${j.sha256}`, false); kurallariYukle();
+  } catch(e) { yaz('d6', 'Hata: ' + e.message, true); }
+}
+async function onayGeriAl(){
+  try { const j = await api('/kurallar/onay-geri-al', {method:'POST'}); yaz('d6', j.durum, false); kurallariYukle(); } catch(e) { yaz('d6', 'Hata: ' + e.message, true); }
+}
+kurallariYukle();
+</script>
+</body>
+</html>

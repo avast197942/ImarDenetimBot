@@ -1,0 +1,32 @@
+{
+  "aciklama": "Mevzuat kayıtları. Durum yalnızca kullanıcı tarafından değiştirilir; otomatik yaşlanma yoktur. Bağlı kayıt GÜNCEL değilse ilgili kural MANUEL KONTROL olur.",
+  "kayitlar": [
+    {
+      "id": "KONYA_IY_2026",
+      "ad": "Konya Büyükşehir Belediyesi İmar Yönetmeliği",
+      "kunye": "RG 17.04.2026 / 33227",
+      "kural_kaynak_anahtari": "KONYA",
+      "durum": "ONAY_BEKLIYOR",
+      "teyit_tarihi": null,
+      "teyit_eden": null
+    },
+    {
+      "id": "MECLIS_166_2026",
+      "ad": "166 sayılı Meclis Kararı",
+      "kunye": "13.02.2026",
+      "kural_kaynak_anahtari": "166",
+      "durum": "ONAY_BEKLIYOR",
+      "teyit_tarihi": null,
+      "teyit_eden": null
+    },
+    {
+      "id": "PAIY_2017",
+      "ad": "Planlı Alanlar İmar Yönetmeliği",
+      "kunye": "RG 3/7/2017",
+      "kural_kaynak_anahtari": "PAİY",
+      "durum": "ONAY_BEKLIYOR",
+      "teyit_tarihi": null,
+      "teyit_eden": null
+    }
+  ]
+}

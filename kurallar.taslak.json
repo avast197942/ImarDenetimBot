@@ -1,0 +1,246 @@
+{
+  "durum_onay": "ONAY_BEKLIYOR",
+  "onay_notu": "Bu dosya kullanıcının gönderdiği K01–K16 tablosunun aynısıdır. kurallar.json yalnızca kullanıcının arayüzden satır satır onayıyla oluşturulur.",
+  "versiyon": "1.0",
+  "tarih": "2026-11-29",
+  "kaynaklar": [
+    "Konya Büyükşehir Belediyesi İmar Yönetmeliği (RG 17.04.2026/33227)",
+    "166 sayılı Meclis Kararı (13.02.2026)",
+    "Planlı Alanlar İmar Yönetmeliği (RG 3/7/2017)"
+  ],
+  "kurallar": [
+    {
+      "kod": "K01",
+      "ad": "Parsel Genişliği",
+      "kaynak": "KONYA Md.6(2) / PAİY Md.6(2)",
+      "dxf_olcum": "Parsel sınır poligonunun en kısa kenarı",
+      "sinir": {
+        "4_kata_kadar": {
+          "bitisik": ">=6.00m",
+          "blok_basi": ">=yan_bahce+6.00m",
+          "ayrik": ">=yan_bahce_toplami+6.00m"
+        },
+        "5_9_kat": "+0.60m/kat",
+        "10_kat_ust": {
+          "bitisik": ">=12.00m",
+          "blok_basi": ">=yan_bahce+12.00m",
+          "ayrik": ">=yan_bahce_toplami+12.00m"
+        }
+      },
+      "konya_farki": "PAİY ile aynı",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K02",
+      "ad": "Parsel Derinliği",
+      "kaynak": "KONYA Md.6(3) / PAİY Md.6(3)",
+      "dxf_olcum": "Parsel ön cephe hattına arka cephe köşelerinden indirilen dik hatların ortalaması",
+      "sinir": {
+        "konut_on_bahcesiz": ">=13.00m",
+        "konut_on_bahceli": ">=on_bahce+13.00m",
+        "1_katli_ticaret": ">=5.00m"
+      },
+      "konya_farki": "PAİY ile aynı",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K03",
+      "ad": "Kat Adedi",
+      "kaynak": "KONYA Md.9(1)a / PAİY Md.9(1)a",
+      "dxf_olcum": "DXF'te kat sayısı (bodrum hariç)",
+      "sinir": {
+        "yol_7m_alt": 2,
+        "7_10m": 3,
+        "10_12m": 4,
+        "12_15m": 5,
+        "15_20m": 6,
+        "20_25m": 8,
+        "25_35m": 10,
+        "35_50m": 14,
+        "50m_ust_konya": 17,
+        "50m_ust_paiy": 18
+      },
+      "konya_farki": "FARKLI - Konya 17, PAİY 18",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K04",
+      "ad": "TAKS (Taban Alanı Katsayısı)",
+      "kaynak": "KONYA Md.20 + PAİY Md.5(6) + 166 Md.2(1)",
+      "dxf_olcum": "Taban alanı / parsel alanı",
+      "sinir": {
+        "paiy_default": "%40 (ayrık/blok, plan yoksa)",
+        "166_konut": "TAKS %40 geçmemek +0.05 ilave",
+        "166_ticaret": "TAKS %60 geçmemek +0.05 ilave"
+      },
+      "konya_farki": "166 ile +0.05 ilave",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K05",
+      "ad": "KAKS / Emsal",
+      "kaynak": "KONYA Md.21 + PAİY Md.21 + 166 Md.2(1)",
+      "dxf_olcum": "Toplam kat alanı / parsel alanı",
+      "sinir": {
+        "imar_plani": "İmar planında belirtilen emsal",
+        "166_kisit": "Emsal artırılmaz"
+      },
+      "konya_farki": "166 ile emsal artırılmaz",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K06",
+      "ad": "Ön Bahçe Mesafesi",
+      "kaynak": "KONYA Md.23(1)a / PAİY Md.23(1)a",
+      "dxf_olcum": "Bina ön cephe - yol sınırı mesafesi",
+      "sinir": {
+        "minimum": ">=5.00m"
+      },
+      "konya_farki": "PAİY ile aynı",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K07",
+      "ad": "Yan Bahçe Mesafesi",
+      "kaynak": "KONYA Md.23(1)b+(ç)+(ı) / PAİY Md.23(1)b+(ç)",
+      "dxf_olcum": "Bina yan cephe - komşu parsel mesafesi",
+      "sinir": {
+        "minimum": ">=3.00m",
+        "4_kat_ust": "her kat +0.50m",
+        "60_50m_yukseklik": ">=15.00m"
+      },
+      "konya_farki": "PAİY ile aynı",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K08",
+      "ad": "Arka Bahçe Mesafesi",
+      "kaynak": "KONYA Md.23(1)c / PAİY Md.23(1)c",
+      "dxf_olcum": "Bina arka cephe - arka sınır mesafesi",
+      "sinir": {
+        "minimum": ">=3.00m",
+        "4_kat_ust": "her kat +0.50m"
+      },
+      "konya_farki": "PAİY ile aynı",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K09",
+      "ad": "Çıkmalar (Konsol)",
+      "kaynak": "KONYA Md.41(1)a1+(1)b2 / PAİY Md.41(1)a1+(1)b2",
+      "dxf_olcum": "Çıkma genişliği + parsel sınır mesafesi",
+      "sinir": {
+        "yol_cephesi_tasma": "<=1.50m",
+        "yol_cephesi_yaklasma_konya": ">=3.50m",
+        "yol_cephesi_yaklasma_paiy": ">=3.00m",
+        "yan_arka_tasma": "<=1.50m",
+        "yan_arka_yaklasma": ">=3.00m",
+        "bitisik_nizam": ">=2.00m"
+      },
+      "konya_farki": "FARKLI - Konya yol cephesinde 3.50m",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K10",
+      "ad": "Kat Yüksekliği",
+      "kaynak": "KONYA Md.28(1)a+b+c / PAİY Md.28(1)a+b+c",
+      "dxf_olcum": "Kat döşeme üst kotu - üst kat döşeme üst kotu",
+      "sinir": {
+        "ticaret_zemin": "<=4.50m",
+        "asma_katli_zemin_konya": "<=6.00m",
+        "asma_katli_zemin_paiy": "<=5.50m",
+        "diger": "<=4.00m",
+        "konut_zemin": "<=3.60m",
+        "3_kat_gecmeyen": "<=4.00m",
+        "bodrum_min": "2.20m",
+        "iskan_min": "2.60m"
+      },
+      "konya_farki": "FARKLI - Asma kat: Konya 6.00m, PAİY 5.50m",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K11",
+      "ad": "Kademelendirme (Gabari)",
+      "kaynak": "KONYA Md.11(6) / PAİY Md.11(6)",
+      "dxf_olcum": "Kademe cephe uzunluğu + geri çekilme mesafesi",
+      "sinir": {
+        "kademe_cephe_konya": ">=6.00m",
+        "kademe_cephe_paiy": ">=4.50m",
+        "kademe_yukseklik": "<=3.50m"
+      },
+      "konya_farki": "FARKLI - Konya daha sıkı",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K12",
+      "ad": "Asma Kat",
+      "kaynak": "KONYA Md.28(1)a + PAİY Md.4(d)",
+      "dxf_olcum": "Asma kat alanı + iç yükseklik + yola yaklaşma",
+      "sinir": {
+        "ic_yukseklik_min": ">=2.40m",
+        "yol_yaklasma": "<=3.00m",
+        "zemin_ticari_degilse": "konutta yapılamaz",
+        "asma_katli_zemin_konya": "<=6.00m"
+      },
+      "konya_farki": "FARKLI - Konya asma kat yüksekliği 6.00m",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K13",
+      "ad": "Bodrum Kat",
+      "kaynak": "KONYA Md.51 / PAİY Md.51",
+      "dxf_olcum": "Bodrum alanı + kot + döşeme seviyesi",
+      "sinir": {
+        "konut_topraga_dayali": "döşeme zemine gömülü olamaz",
+        "ticari": "gömülü olabilir (suni havalandırma şartıyla)",
+        "kuranglez_parsel": "parsel sınırı dışında yapılamaz",
+        "kuranglez_bina": "binaya bitişik",
+        "kuranglez_kolon": ">=0.50m"
+      },
+      "konya_farki": "PAİY ile aynı",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K14",
+      "ad": "Otopark",
+      "kaynak": "166 Md.11(9) + KONYA Md.27(1)ç",
+      "dxf_olcum": "DXF'te otopark sayısı",
+      "sinir": {
+        "konut_80m2_alt": "3 daire/1 otopark",
+        "konut_80_120m2": "2 daire/1 otopark",
+        "konut_120_180m2": "1 daire/1 otopark",
+        "konut_180m2_ust": "2 otopark/daire",
+        "75_daire_sit": "her 10 daire için 1 misafir otoparkı"
+      },
+      "konya_farki": "166 ile detaylı tablo",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K15",
+      "ad": "Asgari Bağımsız Bölüm Alanı",
+      "kaynak": "166 Md.2(5)",
+      "dxf_olcum": "Bağımsız bölüm brüt alanı",
+      "sinir": {
+        "konut": ">=75m²",
+        "ofis_buro_dukkan": ">=60m²",
+        "istisna": "tek katlı + max 2 bağımsız bölüm parseller hariç"
+      },
+      "konya_farki": "166 ile asgari alan",
+      "durum": "OTOMATIK"
+    },
+    {
+      "kod": "K16",
+      "ad": "Kapıcı Dairesi",
+      "kaynak": "KONYA Md.44(2)ç / PAİY Md.44(2)ç",
+      "dxf_olcum": "Kapıcı dairesi alanı",
+      "sinir": {
+        "bina_ici_konya": ">=75m²",
+        "bina_ici_paiy": ">=50m²",
+        "bina_ici_max": "100m²",
+        "bina_disi": "<=40m², tek katlı"
+      },
+      "konya_farki": "FARKLI - Konya 75m², PAİY 50m²",
+      "durum": "OTOMATIK"
+    }
+  ]
+}
