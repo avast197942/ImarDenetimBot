@@ -310,11 +310,19 @@ async function belgeListele(){
     const j = await api(`/belge/${JOB}`);
     BELGE_TIPLERI.forEach(([k]) => {
       const t = j.tipler[k]; const r = $('rozet_' + k); r.textContent = t.belgeler.length; r.style.display = t.belgeler.length ? 'inline-block' : 'none';
-      $('liste_' + k).innerHTML = t.belgeler.length ? '<table><tr><th>Dosya</th><th>Boyut</th><th>Yükleme</th><th>Okuma</th><th>Referans değerler</th><th>Not</th></tr>' + t.belgeler.map(b =>
-        `<tr><td>${esc(b.dosya_adi)}</td><td>${(b.boyut_bayt/1024).toFixed(0)} KB</td><td>${esc(b.yukleme_zamani)}</td><td>${esc(YONTEM_AD[(b.okuma || {}).yontem] || '-')}</td><td>${esc(Object.entries(b.degerler).map(([a, v]) => a + '=' + v).join(', ') || '-')}</td><td>${esc(b.cikarim_notu)}</td></tr>`).join('') + '</table>' : '<p class="kilit">Bu sekmede yüklenmiş belge yok.</p>';
+      $('liste_' + k).innerHTML = t.belgeler.length ? '<table><tr><th>Dosya</th><th>Boyut</th><th>Yükleme</th><th>Okuma</th><th>Referans değerler</th><th>Not</th><th>Sil</th></tr>' + t.belgeler.map(b =>
+        `<tr><td>${esc(b.dosya_adi)}</td><td>${(b.boyut_bayt/1024).toFixed(0)} KB</td><td>${esc(b.yukleme_zamani)}</td><td>${esc(YONTEM_AD[(b.okuma || {}).yontem] || '-')}</td><td>${esc(Object.entries(b.degerler).map(([a, v]) => a + '=' + v).join(', ') || '-')}</td><td>${esc(b.cikarim_notu)}</td><td><button type="button" class="belge-sil" title="Belgeyi yerel diskten sil" onclick="belgeSil('${esc(k)}','${esc(b.id)}','${esc(b.dosya_adi).replace(/'/g, '')}')">Sil</button></td></tr>`).join('') + '</table>' : '<p class="kilit">Bu sekmede yüklenmiş belge yok.</p>';
     });
     $('okuAktarKutu').style.display = j.toplam ? 'block' : 'none';
   } catch(e) { /* iş yoksa sessiz */ }
+}
+async function belgeSil(tip, id, ad){
+  if (!JOB || !confirm(`"${ad}" belgesi yerel diskten silinsin mi?`)) return;
+  try {
+    await api(`/belge/${JOB}/${encodeURIComponent(tip)}/${encodeURIComponent(id)}`, {method:'DELETE'});
+    yaz('dBelge', `${ad} silindi. Belgeler değişti: denetimi yeniden çalıştırın.`, false);
+    await belgeListele();
+  } catch(e) { yaz('dBelge', 'Silme hatası: ' + e.message, true); }
 }
 // ---------------------------------------------------------------- Oku ve Forma Aktar (yerel PDF metin / OCR)
 const YONTEM_AD = {pdf_metin: 'PDF metni (doğrudan)', ocr: 'OCR (tur+eng)', ocr_yok: 'OCR motoru yok', hata: 'Okunamadı'};

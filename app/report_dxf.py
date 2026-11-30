@@ -84,7 +84,7 @@ def dxf_rapor_uret(sonuc: dict[str, Any], dxf_veri: dict[str, Any], hedef: Path)
     # 2. Çizim bittikten sonra extents al ve ölçek hesapla
     try:
         ext = extents(msp)
-        if ext and ext.has_data:
+        if ext is not None and ext.has_data:
             minx, miny = ext.extmin.x, ext.extmin.y
             maxx, maxy = ext.extmax.x, ext.extmax.y
             genislik = maxx - minx

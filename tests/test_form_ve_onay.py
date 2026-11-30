@@ -101,7 +101,7 @@ def test_onaysiz_bos_form_denetim_ve_tum_raporlar(client, tmp_path):
     assert str(ws["A1"].value).startswith(UYARI)
     dx = client.get(f"/rapor/{job}/dxf")
     assert dx.status_code == 200
-    doc = ezdxf.read(io.StringIO(dx.content.decode("utf-8", "ignore")))
+    doc = ezdxf.read(io.StringIO(dx.content.decode("utf-8", "ignore").replace("\r\n", "\n")))
     metinler = [e.dxf.text for e in doc.modelspace().query("TEXT")]
     assert any(UYARI in t for t in metinler)
 
@@ -114,7 +114,7 @@ def test_onayli_formda_uyari_yok(client, tmp_path):
     assert UYARI not in _pdf_metni(client.get(f"/rapor/{job}/pdf").content, tmp_path)
     ws = load_workbook(BytesIO(client.get(f"/rapor/{job}/excel").content))["Kural Sonuclari"]
     assert ws["A1"].value == config.REPORT_TITLE
-    doc = ezdxf.read(io.StringIO(client.get(f"/rapor/{job}/dxf").content.decode("utf-8", "ignore")))
+    doc = ezdxf.read(io.StringIO(client.get(f"/rapor/{job}/dxf").content.decode("utf-8", "ignore").replace("\r\n", "\n")))
     assert not any(UYARI in e.dxf.text for e in doc.modelspace().query("TEXT"))
 
 

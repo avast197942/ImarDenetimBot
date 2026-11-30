@@ -656,7 +656,10 @@ def belge_sil(job_id: str, tip: str, dosya_id: str) -> bool:
             return False
         kayit_adi = hedef.get("kayit_adi") or hedef.get("dosya_adi") or dosya_id
         dosya_yolu = dizin / kayit_adi
-        if dosya_yolu.exists() and dosya_yolu.resolve().is_relative_to(dizin.resolve()):
+        # Path traversal koruması: silinecek dosya mutlaka bu işin belge klasöründe olmalı.
+        if not dosya_yolu.resolve().is_relative_to(_job_dizin(job_id).resolve()):
+            raise BelgeHatasi("Geçersiz belge yolu: dosya bu işin belge klasörü dışında; silme reddedildi.", 400)
+        if dosya_yolu.is_file():
             dosya_yolu.unlink(missing_ok=True)
         _meta_yaz(job_id, yeni)
         return True

@@ -284,12 +284,15 @@ def saglik() -> dict[str, Any]:
 @app.post("/imar-durumu")
 def imar_durumu(veri: ImarDurumu) -> dict[str, Any]:
     if veri.job_id:
-        oturum = _oturum(veri.job_id)
+        _oturum(veri.job_id)  # iş yoksa 404
+        jid = veri.job_id
     else:
-        oturum = session_store.yeni()
-    form = veri.model_dump(mode="json", exclude={"job_id", "form_onay"})
-    oturum.update(form=form, form_onay=bool(veri.form_onay), sonuc=None)
-    session_store.kaydet(oturum)
+        jid = session_store.yeni()["job_id"]
+    with session_store.job_lock(jid):
+        oturum = _oturum(jid)
+        form = veri.model_dump(mode="json", exclude={"job_id", "form_onay"})
+        oturum.update(form=form, form_onay=bool(veri.form_onay), sonuc=None)
+        session_store.kaydet(oturum)
     yur, neden = rules_engine.yururluk_kontrol(form)
     log.info("imar_durumu job=%s onay=%s", oturum["job_id"], veri.form_onay)
     return {"job_id": oturum["job_id"], "form_onay": oturum["form_onay"], "yururluk_tum_manuel": yur, "yururluk_notu": neden}
@@ -641,16 +644,18 @@ def is_yeni() -> dict[str, Any]:
 def belge_oku(job_id: str, tip: Optional[str] = None, yeniden: bool = True) -> dict[str, Any]:
     oturum = _oturum(job_id)
     _ram_kontrol()
-    try:
-        sonuc = belgeler.oku(oturum["job_id"], tip=tip, yeniden=yeniden)
-    except belgeler.BelgeHatasi as e:
-        raise HTTPException(e.kod, str(e)) from None
-    finally:
-        gc.collect()
-    denetim_vardi = bool(oturum.get("sonuc"))
-    if denetim_vardi and yeniden:
-        oturum["sonuc"] = None
-        session_store.kaydet(oturum)
+    with session_store.job_lock(oturum["job_id"]):
+        try:
+            sonuc = belgeler.oku(oturum["job_id"], tip=tip, yeniden=yeniden)
+        except belgeler.BelgeHatasi as e:
+            raise HTTPException(e.kod, str(e)) from None
+        finally:
+            gc.collect()
+        oturum = _oturum(oturum["job_id"])
+        denetim_vardi = bool(oturum.get("sonuc"))
+        if denetim_vardi and yeniden:
+            oturum["sonuc"] = None
+            session_store.kaydet(oturum)
     log.info("belge_oku job=%s tip=%s okunan=%s alan=%s", oturum["job_id"], tip, sonuc["okunan_belge"], len(sonuc["form_onerisi"]))
     sonuc["denetim_yenilenmeli"] = denetim_vardi and yeniden
     return sonuc
@@ -711,9 +716,8 @@ def belge_sil_endpoint(job_id: uuid.UUID, tip: str, dosya_id: str) -> dict[str, 
             raise HTTPException(e.kod, str(e)) from None
         if not silindi:
             raise HTTPException(404, "Belge bulunamadı.")
-        if denetim_vardi:
-            oturum["sonuc"] = None
-            session_store.kaydet(oturum)
+        oturum["sonuc"] = None  # silinen belge raporda kalmasın: denetim yeniden çalıştırılmalı
+        session_store.kaydet(oturum)
         log.info("belge_sil job=%s tip=%s", oturum["job_id"], tip)
         return {"ok": True, "denetim_yenilenmeli": denetim_vardi}
 
