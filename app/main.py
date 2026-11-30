@@ -1,10 +1,12 @@
 """ImarDenetimBot FastAPI uygulaması. Yalnızca 127.0.0.1:8000, tek worker."""
 from __future__ import annotations
 
+import asyncio
 import gc
 import logging
 import os
 import re
+import shutil
 import tempfile
 import uuid
 from contextlib import asynccontextmanager
@@ -18,7 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 
-from . import belgeler, config, dxf_parser, ocr_okuyucu, rules_engine, rules_store, session_store
+from . import belgeler, config, dxf_parser, katman_oneri, ocr_okuyucu, rules_engine, rules_store, session_store
 from .report_excel import excel_uret
 from .report_pdf import font_sec, pdf_uret
 from .report_dxf import dxf_rapor_uret
@@ -41,6 +43,7 @@ async def _yasam(_app):
     Path(config.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     Path(config.JOBS_DIR).mkdir(parents=True, exist_ok=True)
     silinen = session_store.eski_isleri_temizle()
+    disk_kontrol(raise_error=False)
     log.info("baslangic surum=%s ram_esik=%s eski_is_silinen=%s", config.VERSION, config.RAM_ESIK, silinen)
     yield
     session_store.bellegi_bosalt()
@@ -51,6 +54,21 @@ app = FastAPI(title="ImarDenetimBot", version=config.VERSION, docs_url="/docs", 
 
 
 # ------------------------------------------------------------------ yardımcılar
+def disk_kontrol(min_gb: float | None = None, raise_error: bool = True) -> None:
+    """Boş disk alanını kontrol eder; eşiğin altındaysa log yazar veya HTTP 507 fırlatır."""
+    esik = config.DISK_MIN_GB if min_gb is None else min_gb
+    try:
+        usage = shutil.disk_usage(config.BASE_DIR)
+        bos_gb = usage.free / (1024 ** 3)
+        if bos_gb < esik:
+            msg = f"Yetersiz disk alanı: {bos_gb:.1f} GB (en az {esik:.1f} GB gerekli)."
+            if raise_error:
+                raise HTTPException(507, msg)
+            log.warning("disk_uyari bos_gb=%.2f min_gb=%.2f", bos_gb, esik)
+    except OSError:
+        pass
+
+
 def _ram_kontrol() -> None:
     r = config.ram_durumu()
     if r["asildi"]:
@@ -277,6 +295,18 @@ def imar_durumu(veri: ImarDurumu) -> dict[str, Any]:
     return {"job_id": oturum["job_id"], "form_onay": oturum["form_onay"], "yururluk_tum_manuel": yur, "yururluk_notu": neden}
 
 
+def _dxf_incele_sync(gecici: Path) -> dict[str, Any]:
+    """DXF dosyasını ayrıştırır ve geçici dosyayı yalnızca bu fonksiyonun finally bloğunda siler."""
+    try:
+        return dxf_parser.dxf_incele(gecici)
+    finally:
+        try:
+            gecici.unlink(missing_ok=True)
+        except OSError:
+            log.warning("upload_silinemedi")
+        gc.collect()
+
+
 @app.post("/dxf-incele")
 async def dxf_incele(job_id: str = Form(...), dosya: UploadFile = File(...)) -> JSONResponse:
     oturum = _oturum(job_id)
@@ -285,20 +315,29 @@ async def dxf_incele(job_id: str = Form(...), dosya: UploadFile = File(...)) -> 
         raise HTTPException(400, "DWG desteklenmez. Projeyi CAD programında DXF olarak kaydedip yükleyin.")
     if not ad.endswith(".dxf"):
         raise HTTPException(400, "Yalnızca .dxf uzantılı dosyalar kabul edilir.")
+    disk_kontrol(raise_error=True)
     _ram_kontrol()
     Path(config.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     gecici = Path(config.UPLOAD_DIR) / f"{oturum['job_id']}_{uuid.uuid4().hex}.dxf"
     boyut = 0
     try:
-        with gecici.open("wb") as f:
-            while True:
-                parca = await dosya.read(1024 * 1024)
-                if not parca:
-                    break
-                boyut += len(parca)
-                if boyut > config.DXF_MAX_MB * 1024 * 1024:
-                    raise HTTPException(413, f"DXF {config.DXF_MAX_MB:.0f} MB üst sınırını aşıyor; dosya reddedildi. Sadeleştirilmiş DXF yükleyin.")
-                f.write(parca)
+        try:
+            with gecici.open("wb") as f:
+                while True:
+                    parca = await dosya.read(1024 * 1024)
+                    if not parca:
+                        break
+                    boyut += len(parca)
+                    if boyut > config.DXF_MAX_MB * 1024 * 1024:
+                        raise HTTPException(
+                            413,
+                            f"DXF {config.DXF_MAX_MB:.0f} MB üst sınırını aşıyor; dosya reddedildi. Sadeleştirilmiş DXF yükleyin.",
+                        )
+                    f.write(parca)
+        except BaseException:
+            gecici.unlink(missing_ok=True)
+            raise
+
         uyarilar = []
         mb = boyut / (1024 * 1024)
         if mb > config.DXF_UYARI_MB:
@@ -306,11 +345,19 @@ async def dxf_incele(job_id: str = Form(...), dosya: UploadFile = File(...)) -> 
                             f"{config.DXF_MAX_MB:.0f} MB). Yükleme kabul edildi; işlem yavaş olabilir. Yalnızca vaziyet/kat planı "
                             "katmanlarını içeren sadeleştirilmiş DXF önerilir.")
         try:
-            sonuc = dxf_parser.dxf_incele(gecici)
+            sonuc = await asyncio.wait_for(
+                asyncio.to_thread(_dxf_incele_sync, gecici),
+                timeout=config.REQUEST_TIMEOUT_SN,
+            )
+        except asyncio.TimeoutError:
+            log.warning("dxf_timeout job=%s", oturum["job_id"])
+            raise HTTPException(408, f"DXF işleme {int(config.REQUEST_TIMEOUT_SN)} saniyede tamamlanamadı.") from None
         except dxf_parser.DxfOkumaHatasi as e:
-            oturum.update(dxf={"durum": "OKUNAMADI", "hata": str(e), "katmanlar": {}, "okunamayan": [], "notlar": []},
-                          dxf_onay=False, katman_onay=False, katman_esleme={}, birim=None, birim_teyit=False, sonuc=None)
-            session_store.kaydet(oturum)
+            with session_store.job_lock(oturum["job_id"]):
+                oturum = _oturum(oturum["job_id"])
+                oturum.update(dxf={"durum": "OKUNAMADI", "hata": str(e), "katmanlar": {}, "okunamayan": [], "notlar": []},
+                              dxf_onay=False, katman_onay=False, katman_esleme={}, birim=None, birim_teyit=False, sonuc=None)
+                session_store.kaydet(oturum)
             log.info("dxf_okunamadi job=%s", oturum["job_id"])
             return JSONResponse(status_code=422, content={
                 "job_id": oturum["job_id"], "hata": str(e), "sonuc": config.SONUC_MANUEL,
@@ -319,9 +366,11 @@ async def dxf_incele(job_id: str = Form(...), dosya: UploadFile = File(...)) -> 
         sonuc["durum"] = "OKUNDU"
         birim = sonuc["birim"]
         otomatik_birim = None if birim["birim_teyidi_gerekli"] else birim["tespit_edilen_birim"]
-        oturum.update(dxf=sonuc, dxf_onay=False, katman_onay=False, katman_esleme={}, sonuc=None,
-                      birim=otomatik_birim, birim_teyit=otomatik_birim is not None)
-        session_store.kaydet(oturum)
+        with session_store.job_lock(oturum["job_id"]):
+            oturum = _oturum(oturum["job_id"])
+            oturum.update(dxf=sonuc, dxf_onay=False, katman_onay=False, katman_esleme={}, sonuc=None,
+                          birim=otomatik_birim, birim_teyit=otomatik_birim is not None)
+            session_store.kaydet(oturum)
         log.info("dxf_incele job=%s oge=%s okunamayan=%s birim_teyit_gerekli=%s", oturum["job_id"], sonuc["toplam_oge"],
                  len(sonuc["okunamayan"]), birim["birim_teyidi_gerekli"])
         return JSONResponse({
@@ -340,84 +389,104 @@ async def dxf_incele(job_id: str = Form(...), dosya: UploadFile = File(...)) -> 
             "roller": config.ROLLER,
         })
     finally:
-        # Yüklenen DXF ayrıştırma biter bitmez silinir (uploads temizliği)
-        try:
-            if gecici.exists():
-                gecici.unlink()
-        except OSError:
-            log.warning("upload_silinemedi job=%s", oturum["job_id"])
         await dosya.close()
         gc.collect()
 
 
 @app.post("/birim-teyit")
 def birim_teyit(veri: BirimTeyit) -> dict[str, Any]:
-    oturum = _oturum(veri.job_id)
-    if not oturum.get("dxf") or oturum["dxf"].get("durum") != "OKUNDU":
+    with session_store.job_lock(veri.job_id):
+        oturum = _oturum(veri.job_id)
+        if not oturum.get("dxf") or oturum["dxf"].get("durum") != "OKUNDU":
+            raise HTTPException(400, "Önce okunabilir bir DXF yükleyin.")
+        oturum.update(birim=veri.birim, birim_teyit=True, sonuc=None)
+        session_store.kaydet(oturum)
+        return {"job_id": oturum["job_id"], "birim": veri.birim, "birim_teyit": True}
+
+
+@app.get("/katman-oneri")
+def katman_onerileri(job_id: str) -> dict[str, Any]:
+    oturum = _oturum(job_id)
+    dxf = oturum.get("dxf")
+    if not dxf or dxf.get("durum") != "OKUNDU":
         raise HTTPException(400, "Önce okunabilir bir DXF yükleyin.")
-    oturum.update(birim=veri.birim, birim_teyit=True, sonuc=None)
-    session_store.kaydet(oturum)
-    return {"job_id": oturum["job_id"], "birim": veri.birim, "birim_teyit": True}
+    katmanlar = list((dxf.get("katmanlar") or {}).keys())
+    return {"job_id": oturum["job_id"], "oneriler": katman_oneri.katman_oneri(katmanlar)}
 
 
 @app.post("/katman-esleme")
 def katman_esleme(veri: KatmanEsleme) -> dict[str, Any]:
-    oturum = _oturum(veri.job_id)
-    dxf = oturum.get("dxf")
-    if not dxf or dxf.get("durum") != "OKUNDU":
-        raise HTTPException(400, "Önce okunabilir bir DXF yükleyin.")
-    mevcut = set(dxf["katmanlar"].keys())
-    yok = sorted({k for lst in veri.esleme.values() for k in lst if k not in mevcut})
-    if yok:
-        raise HTTPException(400, f"DXF'te olmayan katman(lar): {', '.join(yok)}")
-    if veri.birim:
-        oturum.update(birim=veri.birim, birim_teyit=True)
-    esleme = {k: v for k, v in veri.esleme.items() if v}
-    oturum.update(katman_esleme=esleme, dxf_onay=bool(veri.dxf_onay), katman_onay=bool(veri.katman_onay) and bool(esleme), sonuc=None)
-    session_store.kaydet(oturum)
-    eslenmeyen = [r for r in config.ROLLER if r not in esleme]
-    return {"job_id": oturum["job_id"], "eslenen_roller": sorted(esleme), "eslenmeyen_roller": eslenmeyen,
-            "dxf_onay": oturum["dxf_onay"], "katman_onay": oturum["katman_onay"], "birim": oturum.get("birim"),
-            "birim_teyit": oturum.get("birim_teyit"),
-            "not": "Eşlenmeyen rollere bağlı geometrik kurallar MANUEL KONTROL olur."}
+    with session_store.job_lock(veri.job_id):
+        oturum = _oturum(veri.job_id)
+        dxf = oturum.get("dxf")
+        if not dxf or dxf.get("durum") != "OKUNDU":
+            raise HTTPException(400, "Önce okunabilir bir DXF yükleyin.")
+        mevcut = set(dxf["katmanlar"].keys())
+        yok = sorted({k for lst in veri.esleme.values() for k in lst if k not in mevcut})
+        if yok:
+            raise HTTPException(400, f"DXF'te olmayan katman(lar): {', '.join(yok)}")
+        if veri.birim:
+            oturum.update(birim=veri.birim, birim_teyit=True)
+        esleme = {k: v for k, v in veri.esleme.items() if v}
+        oturum.update(katman_esleme=esleme, dxf_onay=bool(veri.dxf_onay), katman_onay=bool(veri.katman_onay) and bool(esleme), sonuc=None)
+        session_store.kaydet(oturum)
+        eslenmeyen = [r for r in config.ROLLER if r not in esleme]
+        return {"job_id": oturum["job_id"], "eslenen_roller": sorted(esleme), "eslenmeyen_roller": eslenmeyen,
+                "dxf_onay": oturum["dxf_onay"], "katman_onay": oturum["katman_onay"], "birim": oturum.get("birim"),
+                "birim_teyit": oturum.get("birim_teyit"),
+                "not": "Eşlenmeyen rollere bağlı geometrik kurallar MANUEL KONTROL olur."}
+
+
+def _denetle_sync(job_id: str) -> dict[str, Any]:
+    with session_store.job_lock(job_id):
+        oturum = _oturum(job_id)
+        eksik = []
+        form = oturum.get("form") or {}
+        if not form:
+            raise HTTPException(400, "İmar Durumu Formu kaydedilmedi. Önce formu kaydedin (en az Nizam ve Kullanım seçili olmalı).")
+        bos_zorunlu = [ad for alan, ad in (("nizam", "Nizam"), ("kullanim", "Kullanım")) if _bos_mu(form.get(alan))]
+        if bos_zorunlu:
+            raise HTTPException(400, f"Denetim başlatılamaz: İmar Durumu Formu'nda {' ve '.join(bos_zorunlu)} boş. "
+                                     "Nizam ve Kullanım alanlarını doldurup formu yeniden kaydedin.")
+        if not oturum.get("dxf") or oturum["dxf"].get("durum") != "OKUNDU":
+            eksik.append("Okunabilir DXF yüklenmedi")
+        elif not oturum.get("dxf_onay"):
+            eksik.append("DXF inceleme sonucu onaylanmadı")
+        if oturum.get("dxf") and oturum["dxf"].get("durum") == "OKUNDU" and not oturum.get("birim_teyit"):
+            eksik.append("$INSUNITS belirsiz/şüpheli; birim (mm/cm/m) teyidi yapılmadı")
+        if not oturum.get("katman_esleme") or not oturum.get("katman_onay"):
+            eksik.append("Katman eşlemesi yapılmadı/onaylanmadı")
+        if eksik:
+            raise HTTPException(400, "DENETİM ÖN KOŞULU EKSİK: " + "; ".join(eksik) + ".")
+        _ram_kontrol()
+        try:
+            sonuc = rules_engine.denetle(oturum)
+            try:
+                sonuc = belgeler.denetime_uygula(sonuc, oturum["job_id"])
+            except Exception as e:  # noqa: BLE001 - belge karşılaştırması denetimi asla durdurmamalı
+                log.warning("belge_karsilastirma_hatasi job=%s tip=%s", oturum["job_id"], type(e).__name__)
+                sonuc["belgeler"] = {"hata": f"Belge karşılaştırması yapılamadı ({type(e).__name__}); belgeleri elle kontrol edin."}
+        finally:
+            gc.collect()
+        sonuc = form_onay_isaretle(sonuc, bool(oturum.get("form_onay")))
+        oturum["sonuc"] = sonuc
+        session_store.kaydet(oturum)
+        log.info("denetle job=%s kapsam=%s ozet=%s", oturum["job_id"], sonuc["kapsam_orani"], sonuc["ozet"])
+        return sonuc
 
 
 @app.post("/denetle")
-def denetle(veri: JobIstek) -> dict[str, Any]:
-    oturum = _oturum(veri.job_id)
-    eksik = []
-    form = oturum.get("form") or {}
-    if not form:
-        raise HTTPException(400, "İmar Durumu Formu kaydedilmedi. Önce formu kaydedin (en az Nizam ve Kullanım seçili olmalı).")
-    bos_zorunlu = [ad for alan, ad in (("nizam", "Nizam"), ("kullanim", "Kullanım")) if _bos_mu(form.get(alan))]
-    if bos_zorunlu:
-        raise HTTPException(400, f"Denetim başlatılamaz: İmar Durumu Formu'nda {' ve '.join(bos_zorunlu)} boş. "
-                                 "Nizam ve Kullanım alanlarını doldurup formu yeniden kaydedin.")
-    if not oturum.get("dxf") or oturum["dxf"].get("durum") != "OKUNDU":
-        eksik.append("Okunabilir DXF yüklenmedi")
-    elif not oturum.get("dxf_onay"):
-        eksik.append("DXF inceleme sonucu onaylanmadı")
-    if oturum.get("dxf") and oturum["dxf"].get("durum") == "OKUNDU" and not oturum.get("birim_teyit"):
-        eksik.append("$INSUNITS belirsiz/şüpheli; birim (mm/cm/m) teyidi yapılmadı")
-    if not oturum.get("katman_esleme") or not oturum.get("katman_onay"):
-        eksik.append("Katman eşlemesi yapılmadı/onaylanmadı")
-    if eksik:
-        raise HTTPException(400, "DENETİM ÖN KOŞULU EKSİK: " + "; ".join(eksik) + ".")
-    _ram_kontrol()
+async def denetle(veri: JobIstek) -> dict[str, Any]:
+    if not veri.job_id:
+        raise HTTPException(400, "job_id gerekli. Önce İmar Durumu Formu'nu kaydedin.")
     try:
-        sonuc = rules_engine.denetle(oturum)
-        try:
-            sonuc = belgeler.denetime_uygula(sonuc, oturum["job_id"])
-        except Exception as e:  # noqa: BLE001 - belge karşılaştırması denetimi asla durdurmamalı
-            log.warning("belge_karsilastirma_hatasi job=%s tip=%s", oturum["job_id"], type(e).__name__)
-            sonuc["belgeler"] = {"hata": f"Belge karşılaştırması yapılamadı ({type(e).__name__}); belgeleri elle kontrol edin."}
-    finally:
-        gc.collect()
-    sonuc = form_onay_isaretle(sonuc, bool(oturum.get("form_onay")))
-    oturum["sonuc"] = sonuc
-    session_store.kaydet(oturum)
-    log.info("denetle job=%s kapsam=%s ozet=%s", oturum["job_id"], sonuc["kapsam_orani"], sonuc["ozet"])
-    return sonuc
+        return await asyncio.wait_for(
+            asyncio.to_thread(_denetle_sync, veri.job_id),
+            timeout=config.REQUEST_TIMEOUT_SN,
+        )
+    except asyncio.TimeoutError:
+        log.warning("denetle_timeout job=%s", veri.job_id)
+        raise HTTPException(408, f"Denetim {int(config.REQUEST_TIMEOUT_SN)} saniyede tamamlanamadı.") from None
 
 
 FORM_ONAY_UYARISI = "Form onayı verilmedi"
@@ -536,9 +605,10 @@ def mevzuat_durum(veri: MevzuatDurum) -> dict[str, Any]:
 
 
 @app.get("/rapor/{job_id}/dxf")
-def rapor_dxf(job_id: str):
+def rapor_dxf(job_id: str) -> FileResponse:
     sonuc = _rapor_sonuc(job_id)
     oturum = _oturum(job_id)
+    _ram_kontrol()
     dxf_veri = oturum.get("dxf", {})
 
     fd, yol = tempfile.mkstemp(suffix=".dxf", prefix="rapor_")
@@ -546,13 +616,15 @@ def rapor_dxf(job_id: str):
     try:
         dxf_rapor_uret(sonuc, dxf_veri, Path(yol))
     except Exception as e:
-        return {"error": f"DXF rapor üretilemedi: {e}"}
+        _sil(yol)
+        log.error("dxf_rapor_hatasi job=%s tip=%s", job_id, type(e).__name__)
+        raise HTTPException(500, f"DXF rapor üretilemedi ({type(e).__name__}).") from None
 
     return FileResponse(
         yol,
         media_type="application/dxf",
         filename=f"on_kontrol_{job_id[:8]}.dxf",
-        background=BackgroundTask(lambda: os.unlink(yol) if os.path.exists(yol) else None)
+        background=BackgroundTask(_sil, yol),
     )
 
 
@@ -605,6 +677,7 @@ async def belge_yukle(
     except belgeler.BelgeHatasi as e:
         raise HTTPException(e.kod, str(e)) from None
     oturum = _oturum(job_id)
+    disk_kontrol(raise_error=True)
     _ram_kontrol()
     degerler = {"parsel_alani_m2": parsel_alani_m2, "emsal": emsal, "taks": taks, "kat_adedi": kat_adedi,
                 "on_bahce_m": on_bahce_m, "yan_bahce_m": yan_bahce_m, "arka_bahce_m": arka_bahce_m,
@@ -615,13 +688,34 @@ async def belge_yukle(
         raise HTTPException(e.kod, str(e)) from None
     finally:
         gc.collect()
-    denetim_vardi = bool(oturum.get("sonuc"))
-    if denetim_vardi:
-        oturum["sonuc"] = None  # rapor yeni belgeleri yansıtsın diye denetim yeniden çalıştırılmalı
-        session_store.kaydet(oturum)
+    with session_store.job_lock(oturum["job_id"]):
+        oturum = _oturum(oturum["job_id"])
+        denetim_vardi = bool(oturum.get("sonuc"))
+        if denetim_vardi:
+            oturum["sonuc"] = None  # rapor yeni belgeleri yansıtsın diye denetim yeniden çalıştırılmalı
+            session_store.kaydet(oturum)
     log.info("belge_yukle job=%s tip=%s adet=%s", oturum["job_id"], sonuc["tip"], len(sonuc["yuklenen"]))
     sonuc["denetim_yenilenmeli"] = denetim_vardi
     return sonuc
+
+
+@app.delete("/belge/{job_id:uuid}/{tip}/{dosya_id}")
+def belge_sil_endpoint(job_id: uuid.UUID, tip: str, dosya_id: str) -> dict[str, Any]:
+    jid = str(job_id)
+    with session_store.job_lock(jid):
+        oturum = _oturum(jid)
+        denetim_vardi = bool(oturum.get("sonuc"))
+        try:
+            silindi = belgeler.belge_sil(oturum["job_id"], tip, dosya_id)
+        except belgeler.BelgeHatasi as e:
+            raise HTTPException(e.kod, str(e)) from None
+        if not silindi:
+            raise HTTPException(404, "Belge bulunamadı.")
+        if denetim_vardi:
+            oturum["sonuc"] = None
+            session_store.kaydet(oturum)
+        log.info("belge_sil job=%s tip=%s", oturum["job_id"], tip)
+        return {"ok": True, "denetim_yenilenmeli": denetim_vardi}
 
 
 @app.get("/belge/{job_id}")

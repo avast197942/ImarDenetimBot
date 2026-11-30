@@ -32,9 +32,10 @@ def bclient(client, belge_dir):
 
 
 def metin_pdf(satirlar=SATIRLAR) -> bytes:
+    from app.report_pdf import font_sec
     pdf = FPDF()
     pdf.add_page()
-    pdf.add_font("T", "", str(ROOT / "fonts" / "DejaVuSans.ttf"))
+    pdf.add_font("T", "", font_sec()["regular"])
     pdf.set_font("T", size=13)
     for s in satirlar:
         pdf.cell(0, 10, s, new_x="LMARGIN", new_y="NEXT")
@@ -43,9 +44,10 @@ def metin_pdf(satirlar=SATIRLAR) -> bytes:
 
 def belge_gorseli(satirlar=SATIRLAR, gurultu: bool = True) -> Image.Image:
     """Taranmış belgeyi taklit eden görsel: Türkçe metin, hafif bulanıklık + gri zemin."""
+    from app.report_pdf import font_sec
     img = Image.new("RGB", (1700, 1300), (236, 233, 226))
     d = ImageDraw.Draw(img)
-    f = ImageFont.truetype(str(ROOT / "fonts" / "DejaVuSans.ttf"), 44)
+    f = ImageFont.truetype(font_sec()["regular"], 44)
     for i, s in enumerate(satirlar):
         d.text((90, 70 + i * 128), s, fill=(35, 35, 40), font=f)
     if gurultu:

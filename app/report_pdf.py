@@ -11,18 +11,25 @@ from fpdf.fonts import FontFace
 from . import config
 
 WIN_FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+SISTEM_DEJAVU_DIZINLERI = (
+    Path("/usr/share/fonts/truetype/dejavu"),
+    Path("/usr/share/fonts/TTF"),
+    Path("/usr/share/fonts/dejavu"),
+    Path("/Library/Fonts"),
+)
 
 
 def font_sec() -> dict[str, Any]:
-    """Kullanılacak TTF fontlarını döndürür. Arial yoksa DejaVu (proje içi)."""
+    """Kullanılacak TTF fontlarını döndürür. Önce Windows Arial, yoksa proje içi veya sistem DejaVuSans."""
     arial, arialbd = WIN_FONTS / "arial.ttf", WIN_FONTS / "arialbd.ttf"
     if os.environ.get("IMAR_FONT_ZORLA") != "dejavu" and arial.exists():
         return {"ad": "Arial", "regular": str(arial), "bold": str(arialbd if arialbd.exists() else arial)}
-    dj = Path(config.FONT_DIR) / "DejaVuSans.ttf"
-    djb = Path(config.FONT_DIR) / "DejaVuSans-Bold.ttf"
-    if not dj.exists():
-        raise FileNotFoundError("Ne Windows Arial ne de fonts/DejaVuSans.ttf bulundu; Türkçe PDF üretilemez.")
-    return {"ad": "DejaVuSans", "regular": str(dj), "bold": str(djb if djb.exists() else dj)}
+    for dizin in (Path(config.FONT_DIR), *SISTEM_DEJAVU_DIZINLERI):
+        dj = dizin / "DejaVuSans.ttf"
+        djb = dizin / "DejaVuSans-Bold.ttf"
+        if dj.exists():
+            return {"ad": "DejaVuSans", "regular": str(dj), "bold": str(djb if djb.exists() else dj)}
+    raise FileNotFoundError("Ne Windows Arial ne de DejaVuSans.ttf bulundu; Türkçe PDF üretilemez.")
 
 
 class Rapor(FPDF):
