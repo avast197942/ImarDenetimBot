@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 import uuid
@@ -12,6 +13,22 @@ from . import config
 
 _lock = threading.RLock()
 _cache: dict[str, dict[str, Any]] = {}
+_job_locks: dict[str, threading.RLock] = {}
+_locks_lock = threading.Lock()
+
+
+def job_lock(job_id: str) -> threading.RLock:
+    """Aynı job_id için eşzamanlı istekleri sıraya koyan RLock döndürür."""
+    key = str(job_id).lower()
+    with _locks_lock:
+        if key not in _job_locks:
+            _job_locks[key] = threading.RLock()
+        return _job_locks[key]
+
+
+def job_lock_temizle(job_id: str) -> None:
+    with _locks_lock:
+        _job_locks.pop(str(job_id).lower(), None)
 
 
 class JobNotFound(KeyError):
@@ -110,10 +127,11 @@ def sil(job_id: str) -> None:
         p = _path(job_id)
         if p.exists():
             p.unlink()
+    job_lock_temizle(job_id)
 
 
 def eski_isleri_temizle() -> int:
-    """JOB_TTL_SAAT'ten eski oturumları ve sahipsiz yüklemeleri siler."""
+    """JOB_TTL_SAAT'ten eski oturumları, ilişkili belge klasörlerini ve sahipsiz yüklemeleri siler."""
     sinir = time.time() - config.JOB_TTL_SAAT * 3600
     silinen = 0
     with _lock:
@@ -122,6 +140,10 @@ def eski_isleri_temizle() -> int:
                 if p.stat().st_mtime < sinir:
                     _cache.pop(p.stem, None)
                     p.unlink()
+                    belge_kl = Path(config.BELGE_DIR) / p.stem
+                    if belge_kl.exists() and belge_kl.is_dir():
+                        shutil.rmtree(belge_kl, ignore_errors=True)
+                    job_lock_temizle(p.stem)
                     silinen += 1
             except OSError:
                 continue

@@ -637,3 +637,27 @@ def oku(job_id: str, tip: str | None = None, yeniden: bool = True) -> dict[str, 
                           "sure_sn": (k.get("okuma") or {}).get("sure_sn")} for k in okunan],
             "form_onerisi": oneri["alanlar"], "belirsiz": oneri["belirsiz"], "uyari": oneri["uyari"],
             "motor": ocr_okuyucu.motor_durumu(), "yerel": True}
+
+
+def belge_sil(job_id: str, tip: str, dosya_id: str) -> bool:
+    """Belirtilen belgeyi diskten ve belgeler.json kaydından güvenli biçimde siler."""
+    tip = tip_dogrula(tip)
+    dizin = _job_dizin(job_id)
+    with _lock:
+        kayitlar = _meta_oku(job_id)
+        hedef = None
+        yeni: list[dict[str, Any]] = []
+        for b in kayitlar:
+            if b.get("id") == dosya_id and b.get("tip") == tip:
+                hedef = b
+            else:
+                yeni.append(b)
+        if not hedef:
+            return False
+        kayit_adi = hedef.get("kayit_adi") or hedef.get("dosya_adi") or dosya_id
+        dosya_yolu = dizin / kayit_adi
+        if dosya_yolu.exists() and dosya_yolu.resolve().is_relative_to(dizin.resolve()):
+            dosya_yolu.unlink(missing_ok=True)
+        _meta_yaz(job_id, yeni)
+        return True
+

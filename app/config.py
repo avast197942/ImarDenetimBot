@@ -6,7 +6,7 @@ from pathlib import Path
 
 import psutil
 
-VERSION = "5.9.0"
+VERSION = "5.9.2"
 APP_TITLE = "MİMARİ PROJE ÖN KONTROL SİSTEMİ"
 REPORT_TITLE = "MİMARİ PROJE ÖN KONTROL RAPORU"
 
@@ -39,6 +39,8 @@ BELGE_MAX_MB = 25.0
 BELGE_MAX_ADET = 20
 MAX_ENTITY = 200_000
 JOB_TTL_SAAT = 24
+DISK_MIN_GB = float(os.environ.get("IMAR_DISK_MIN_GB", 1.0))
+REQUEST_TIMEOUT_SN = float(os.environ.get("IMAR_TIMEOUT_SN", 120.0))
 
 # Tolerans bandı: sınırın ±%1'i veya ±0.02 m (hangisi büyükse) içinde ise MANUEL KONTROL.
 TOL_ORAN = 0.01
