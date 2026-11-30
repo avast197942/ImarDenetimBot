@@ -1,7 +1,10 @@
-# ImarDenetimBot — Mimari Proje Ön Kontrol Sistemi (v5.9.0)
+# ImarDenetimBot — Mimari Proje Ön Kontrol Sistemi (v5.9.2)
 
-Konya Büyükşehir Belediyesi İmar Yönetmeliği (RG 17.04.2026/33227) ve 13.02.2026 tarihli 166 sayılı
-Meclis Kararı esaslı **ön kontrol** aracı. **Resmî onay/denetim aracı değildir; son karar kontrol mimarındadır.**
+Yerel çalışan bir mimari proje ön kontrol uygulamasıdır. Konya Büyükşehir Belediyesi İmar Yönetmeliği (RG 17.04.2026) ve 166 sayılı Meclis Kararı çerçevesinde DXF formatındaki projelerde temel imar kurallarını (TAKS, emsal, bahçe mesafeleri, çıkmalar vb.) otomatik olarak denetler; imar durumu, plankote ve tapu belgelerini okuyarak çizimle karşılaştırır ve görsel ile PDF/Excel rapor üretir.
+
+Uygulama yalnızca yerel ortamda (`127.0.0.1`) çalışır ve resmî bir onay veya denetim aracı değildir.
+
+Bu yazılım ticari bir ürün değildir. Kişisel geliştirme ve eğitim amaçlı hazırlanmıştır. Herhangi bir garanti verilmemektedir. Kullanımından doğabilecek her türlü sorumluluk kullanıcıya aittir.
 
 ## Çalıştırma
 - `baslat.cmd` → sunucuyu gizli pencerede başlatır ve tarayıcıda `http://127.0.0.1:8000` açar.
