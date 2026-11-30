@@ -232,3 +232,133 @@ def test_rapor_denetimsiz_400(client):
     job = client.post("/imar-durumu", json=FORM).json()["job_id"]
     assert client.get(f"/rapor/{job}/pdf").status_code == 400
     assert client.get("/rapor/00000000-0000-4000-8000-000000000000/pdf").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# K09–K13 kabul testleri (sentetik DXF + form verisi).
+# Motor davranışı (app/rules_engine.py):
+# - K09 geometriktir (cikma rolü + parsel/yol/bina); HATA ve UYGUN üretebilir.
+# - K10/K11/K12 form beyanına dayanır; HATA üretebilir, sınır içi sonuç "kesitten
+#   doğrulanmalı" gerekçesiyle bilinçli olarak UYGUN yerine MANUEL KONTROL döner.
+# - K13 geometriktir (kuranglez rolü); parsel dışı taşma HATA, uygun durum MANUEL KONTROL.
+# Kurallar her testte geçici dizindeki taslaktan onaylanır (conftest `ortam`); canlı kurallar.json'a dokunulmaz.
+# ---------------------------------------------------------------------------
+import io as _io
+
+import ezdxf as _ezdxf
+
+
+def _dxf_ek(ek_katmanlar: dict[str, list[tuple[float, float, float, float]]]) -> bytes:
+    """conftest.dxf_bytes() ile aynı vaziyet planı (parsel 20x30, yol y=0, bina 4..16 x 6..20) + ek dikdörtgen katmanlar."""
+    doc = _ezdxf.read(_io.StringIO(dxf_bytes().decode("utf-8")))
+    msp = doc.modelspace()
+    for katman, dikdortgenler in ek_katmanlar.items():
+        if katman not in doc.layers:
+            doc.layers.add(katman)
+        for x1, y1, x2, y2 in dikdortgenler:
+            msp.add_lwpolyline([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], close=True, dxfattribs={"layer": katman})
+    buf = _io.StringIO()
+    doc.write(buf)
+    return buf.getvalue().encode("utf-8")
+
+
+def _denetle_k(client, kod, form=None, dxf=None, esleme=None):
+    _onayla_hepsi()
+    job, _ = akis(client, form=form, dxf=dxf, esleme=esleme)
+    r = client.post("/denetle", json={"job_id": job})
+    assert r.status_code == 200, r.text
+    rap = r.json()
+    assert rap["kurallar_onayli"] is True and rap["yururluk"]["tum_manuel"] is False
+    return _sonuc(rap, kod)
+
+
+# K09 — Çıkmalar
+def test_k09_yol_cephesi_tasma_fazla_hata(client):
+    # Ön bahçede bina cephesinden yola doğru 2.00 m taşan çıkma (y 4..6); yola yaklaşma 4.00 m (>=3.50 sağlanıyor).
+    dxf = _dxf_ek({"CIKMA": [(6, 4, 14, 6)]})
+    s = _denetle_k(client, "K09", dxf=dxf, esleme={**ESLEME_TAM, "cikma": ["CIKMA"]})
+    assert s["sonuc"] == "HATA", s
+    assert "yol cephesi" in s["not"] and "taşma 2.00" in s["not"]
+    assert s["katman"] == "CIKMA" and s["handle"] not in ("", "-")
+
+
+def test_k09_yol_cephesi_tasma_sinir_icinde_uygun(client):
+    # 1.00 m taşma (<=1.50), yola yaklaşma 5.00 m (>=3.50) -> UYGUN.
+    dxf = _dxf_ek({"CIKMA": [(6, 5, 14, 6)]})
+    s = _denetle_k(client, "K09", dxf=dxf, esleme={**ESLEME_TAM, "cikma": ["CIKMA"]})
+    assert s["sonuc"] == "UYGUN", s
+    assert "taşma 1.00" in s["not"]
+
+
+def test_k09_cikma_katmani_eslenmezse_manuel(client):
+    s = _denetle_k(client, "K09")
+    assert s["sonuc"] == "MANUEL KONTROL" and "cikma" in s["not"]
+
+
+# K10 — Kat Yüksekliği
+def test_k10_ticaret_zemin_kat_4_50_ustu_hata(client):
+    s = _denetle_k(client, "K10", form={**FORM, "kullanim": "ticaret", "zemin_kat_yuksekligi_m": 5.00})
+    assert s["sonuc"] == "HATA", s
+    assert "zemin 5.00" in s["olculen"] and "ticaret zemin" in s["olculen"]
+
+
+def test_k10_ticaret_zemin_kat_sinir_icinde_hata_degil(client):
+    # Motor tasarımı: sınır içi form beyanı kesitten doğrulanmalı -> UYGUN yerine MANUEL KONTROL.
+    s = _denetle_k(client, "K10", form={**FORM, "kullanim": "ticaret", "zemin_kat_yuksekligi_m": 4.00})
+    assert s["sonuc"] == "MANUEL KONTROL", s
+    assert "kesitten doğrulanmalı" in s["not"]
+
+
+# K11 — Kademelendirme
+def test_k11_kademe_mesafesi_yetersiz_hata(client):
+    # Kademe cephe 4.00 m < 6.00 m (Konya) -> HATA
+    s = _denetle_k(client, "K11", form={**FORM, "kademe_var": True, "kademe_cephe_m": 4.00})
+    assert s["sonuc"] == "HATA", s
+    assert "kademe cephe 4.00" in s["olculen"]
+
+
+def test_k11_kademe_yuksekligi_fazla_hata(client):
+    s = _denetle_k(client, "K11", form={**FORM, "kademe_var": True, "kademe_cephe_m": 7.00, "kademe_yuksekligi_m": 4.00})
+    assert s["sonuc"] == "HATA", s
+
+
+def test_k11_kademe_olculeri_uygun_veya_eksikse_manuel(client):
+    s = _denetle_k(client, "K11", form={**FORM, "kademe_var": True, "kademe_cephe_m": 7.00, "kademe_yuksekligi_m": 3.00})
+    assert s["sonuc"] == "MANUEL KONTROL" and "doğrulanmalı" in s["not"], s
+    s = _denetle_k(client, "K11", form={**FORM, "kademe_var": True})
+    assert s["sonuc"] == "MANUEL KONTROL" and "ölçüleri girilmedi" in s["not"], s
+
+
+# K12 — Asma Kat
+def test_k12_konutta_asma_kat_hata(client):
+    s = _denetle_k(client, "K12", form={**FORM, "kullanim": "konut", "asma_kat_var": True})
+    assert s["sonuc"] == "HATA", s
+    assert "konut kullanımında asma kat" in s["olculen"]
+
+
+def test_k12_asma_kat_ic_yukseklik_2_40_alti_hata(client):
+    s = _denetle_k(client, "K12", form={**FORM, "kullanim": "ticaret", "asma_kat_var": True, "asma_kat_ic_yukseklik_m": 2.20})
+    assert s["sonuc"] == "HATA", s
+    assert "iç yükseklik 2.20" in s["olculen"]
+
+
+def test_k12_ticarette_uygun_asma_kat_hata_degil(client):
+    s = _denetle_k(client, "K12", form={**FORM, "kullanim": "ticaret", "asma_kat_var": True,
+                                        "asma_kat_ic_yukseklik_m": 3.00, "zemin_kat_yuksekligi_m": 5.50})
+    assert s["sonuc"] == "MANUEL KONTROL", s     # sınır içi -> UYGUN yerine MANUEL (yola yaklaşma elle)
+
+
+# K13 — Bodrum / Kuranglez
+def test_k13_parsel_disina_tasan_kuranglez_hata(client):
+    # Binaya bitişik (x=4) kuranglez, parsel sınırının (x=0) 1.00 m dışına taşıyor -> 2.00 m² parsel dışı.
+    dxf = _dxf_ek({"KURANGLEZ": [(-1, 8, 4, 10)]})
+    s = _denetle_k(client, "K13", dxf=dxf, esleme={**ESLEME_TAM, "kuranglez": ["KURANGLEZ"]})
+    assert s["sonuc"] == "HATA", s
+    assert "parsel dışı alan 2.00" in s["olculen"] and s["katman"] == "KURANGLEZ"
+
+
+def test_k13_parsel_icinde_bitisik_kuranglez_hata_degil(client):
+    dxf = _dxf_ek({"KURANGLEZ": [(3, 8, 4, 10)]})
+    s = _denetle_k(client, "K13", dxf=dxf, esleme={**ESLEME_TAM, "kuranglez": ["KURANGLEZ"]})
+    assert s["sonuc"] == "MANUEL KONTROL", s     # uygun geometri -> gömülülük koşulu elle kontrol
+    assert "parsel dışı alan 0.00" in s["olculen"]
