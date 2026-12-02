@@ -220,7 +220,13 @@ function eslemeCiz(katmanlar){
 async function eslemeKaydet(){
   if (!JOB) return yaz('d3', 'Önce formu kaydedin.', true);
   const esleme = {};
-  document.querySelectorAll('select[data-rol]').forEach(s => { const v = [...s.selectedOptions].map(o => o.value); if (v.length) esleme[s.dataset.rol] = v; });
+  document.querySelectorAll('select[data-rol]').forEach(s => {
+    const v = [...s.selectedOptions].map(o => o.value).filter(Boolean);
+    if (v.length) esleme[s.dataset.rol] = v;
+  });
+  if (Object.keys(esleme).length === 0) {
+    return yaz('d3', '⚠️ En az bir katman seçmelisiniz', true);
+  }
   try {
     const j = await api('/katman-esleme', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({job_id: JOB, esleme, dxf_onay: $('dxf_onay').checked, katman_onay: $('katman_onay').checked})});
     yaz('d3', `Eşlenen: ${j.eslenen_roller.join(', ') || '-'}\nEşlenmeyen: ${j.eslenmeyen_roller.join(', ')}\nDXF onayı: ${j.dxf_onay ? 'VAR' : 'YOK'} · Katman onayı: ${j.katman_onay ? 'VAR' : 'YOK'} · Birim: ${j.birim || 'TEYİT EDİLMEDİ'}\n${j.not}`, !(j.dxf_onay && j.katman_onay && j.birim_teyit));
